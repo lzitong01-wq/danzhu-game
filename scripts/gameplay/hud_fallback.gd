@@ -115,14 +115,14 @@ func _build_static_ui() -> void:
 	_library_label = _make_label(FateConfig.LIBRARY_AREA.position + Vector2(16, 26), Vector2(560, 40), 20, FateConfig.COLOR_TEXT)
 	_library_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_merge_btn = Button.new()
-	_merge_btn.text = "合成命核（3普通 60%）"
+	_merge_btn.text = "合成命核（3普通 90%）"
 	_merge_btn.position = FateConfig.LIBRARY_AREA.position + Vector2(16, 84)
 	_merge_btn.size = Vector2(280, 52)
 	_merge_btn.add_theme_font_size_override("font_size", 17)
 	_merge_btn.pressed.connect(_on_merge_pressed)
 	add_child(_merge_btn)
 	_synth_source_btn = Button.new()
-	_synth_source_btn.text = "合成命源（3进阶 40%）"
+	_synth_source_btn.text = "合成命源（3进阶 60%）"
 	_synth_source_btn.position = FateConfig.LIBRARY_AREA.position + Vector2(310, 84)
 	_synth_source_btn.size = Vector2(280, 52)
 	_synth_source_btn.add_theme_font_size_override("font_size", 17)
@@ -238,8 +238,9 @@ func flash_error(text: String) -> void:
 # ---------------- 动态内容 ----------------
 
 func _update_top_labels() -> void:
-	_score_label.text = "%s「%s」\n目标 %d ｜ 当前 %d" % [
-		GameState.level_display(), GameState.get_level_name(), GameState.get_target(), GameState.level_score]
+	_score_label.text = "%s「%s」\n目标 %d ｜ 当前 %d ｜ 发射 %d/%d" % [
+		GameState.level_display(), GameState.get_level_name(), GameState.get_target(), GameState.level_score,
+		int(GameState.level_shots_fired), FateConfig.MAX_SHOTS_PER_LEVEL]
 	_coin_label.text = "命核碎片 %d\n命运碎片 %d ｜ 最高分 %d" % [GameState.coins, GameState.total_shards, GameState.best_score]
 
 func _rebuild_dynamic() -> void:
@@ -248,8 +249,8 @@ func _rebuild_dynamic() -> void:
 	_rebuild_pending()
 	_library_label.text = "弹珠库：命运 %d ｜ 命核 %d ｜ 命源 %d\n长按拖到弹珠灯可替换" % [
 		GameState.library_normal, GameState.library_advanced, GameState.library_high]
-	_merge_btn.disabled = GameState.synth_used or GameState.library_normal < FateConfig.SYNTH_CORE_COST
-	_synth_source_btn.disabled = GameState.synth_used or GameState.library_advanced < FateConfig.SYNTH_SOURCE_COST
+	_merge_btn.disabled = GameState.synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL or GameState.library_normal < FateConfig.SYNTH_CORE_COST
+	_synth_source_btn.disabled = GameState.synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL or GameState.library_advanced < FateConfig.SYNTH_SOURCE_COST
 	_update_top_labels()
 
 func _rebuild_lamps() -> void:

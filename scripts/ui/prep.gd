@@ -30,6 +30,11 @@ var _pending_row: HBoxContainer = null
 var _new_row: HBoxContainer = null
 var _slots_row: HBoxContainer = null
 var _char_panel: Control = null
+var _char_layer: CanvasLayer = null
+var _carried_title_btn: Control = null
+var _balls_title_btn: Control = null
+var _carried_items_count: Label = null
+var _carried_balls_count: Label = null
 var _status_label: Label = null
 var _status_tween: Tween = null
 var _double_dialog: Control = null
@@ -221,11 +226,14 @@ func _build_deck_section() -> VBoxContainer:
 
 	var carried_row := UI.hbox(8)
 	carried_row.custom_minimum_size = Vector2(0.0, 54.0)
-	carried_row.add_child(_make_section_button("携带道具",
-			_on_open_items_pressed))
+	_carried_title_btn = _make_section_button("携带道具",
+			_on_open_items_pressed)
+	carried_row.add_child(_carried_title_btn)
 	_pending_row = UI.hbox(8)
 	_pending_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	carried_row.add_child(_pending_row)
+	_carried_items_count = UI.label("已选 0 / 2", 11, FateConfig.COLOR_TEXT_DIM)
+	carried_row.add_child(_carried_items_count)
 	var carried_fill := Control.new()
 	carried_fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	carried_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -248,34 +256,58 @@ func _build_deck_section() -> VBoxContainer:
 
 	var slot_line := UI.hbox(8)
 	slot_line.custom_minimum_size = Vector2(0.0, 62.0)
-	slot_line.add_child(_make_section_button("携带弹珠",
-			_on_open_balls_pressed))
+	_balls_title_btn = _make_section_button("携带弹珠",
+			_on_open_balls_pressed)
+	slot_line.add_child(_balls_title_btn)
 	_slots_row = UI.hbox(10)
 	_slots_row.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_slots_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slot_line.add_child(_slots_row)
+	_carried_balls_count = UI.label(
+			"已选 0 / %d" % FateConfig.META_MAX_SELECT_BALLS, 11,
+			FateConfig.COLOR_TEXT_DIM)
+	slot_line.add_child(_carried_balls_count)
+	var slot_fill := Control.new()
+	slot_fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slot_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot_line.add_child(slot_fill)
 	section.add_child(slot_line)
 
 	return section
 
 
-## 行首黄色可点击标题（无边框，触屏按钮）。
-func _make_section_button(text: String, handler: Callable) -> Button:
-	var btn := Button.new()
-	btn.text = text
-	btn.flat = true
-	btn.custom_minimum_size = Vector2(112.0, 40.0)
-	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn.add_theme_font_size_override("font_size", 20)
-	btn.add_theme_color_override("font_color", FateConfig.COLOR_GOLD)
-	btn.add_theme_color_override("font_hover_color", FateConfig.COLOR_JADE)
-	btn.add_theme_color_override("font_pressed_color", FateConfig.COLOR_JADE)
-	var empty := StyleBoxEmpty.new()
-	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
-		btn.add_theme_stylebox_override(state, empty)
-	btn.pressed.connect(handler)
-	return btn
+## 行首黄色可点击标题（用 Control+gui_input，避免 Button 在真机触屏/重建时丢 pressed）。
+func _make_section_button(text: String, handler: Callable) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(112.0, 40.0)
+	holder.mouse_filter = Control.MOUSE_FILTER_STOP
+	holder.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var label := UI.label(text, 20, FateConfig.COLOR_GOLD,
+			HORIZONTAL_ALIGNMENT_LEFT)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.size = Vector2(112.0, 40.0)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(label)
+	holder.set_meta("label", label)
+	holder.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventScreenTouch:
+			if (event as InputEventScreenTouch).pressed:
+				handler.call()
+				get_viewport().set_input_as_handled()
+		elif event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+				handler.call()
+				get_viewport().set_input_as_handled()
+	)
+	holder.mouse_entered.connect(func() -> void:
+		if label != null and is_instance_valid(label):
+			label.add_theme_color_override("font_color", FateConfig.COLOR_JADE)
+	)
+	holder.mouse_exited.connect(func() -> void:
+		if label != null and is_instance_valid(label):
+			label.add_theme_color_override("font_color", FateConfig.COLOR_GOLD)
+	)
+	return holder
 
 
 func _build_footer() -> Control:
@@ -510,6 +542,15 @@ func _update_deck() -> void:
 		for id in bought:
 			_new_row.add_child(_make_pending_chip(id))
 
+	if _gs != null:
+		# 已选数量（prepare_level 消费后为 0/上限；图标显示已带入的弹珠/道具）
+		if _carried_items_count != null:
+			_carried_items_count.text = "已选 %d / %d" % [
+					_gs.selected_cards.size(), FateConfig.META_MAX_SELECT_CARDS]
+		if _carried_balls_count != null:
+			_carried_balls_count.text = "已选 %d / %d" % [
+					_gs.get_selected_ball_total(), FateConfig.META_MAX_SELECT_BALLS]
+
 	_update_slots()
 
 
@@ -528,35 +569,36 @@ func _make_pending_chip(id: String) -> Control:
 	return holder
 
 
+## 携带弹珠：显示已被消费带入本关的三种弹珠（library_*），逐个类型图标 + ×数量。
 func _update_slots() -> void:
 	for child in _slots_row.get_children():
 		_slots_row.remove_child(child)
 		child.queue_free()
 	if _gs == null:
 		return
-	for i in range(_gs.balls_total):
-		var slot: Dictionary = _gs.get_ball_slot(i)
-		var ball_type := clampi(int(slot.get("type", 0)), 0, 2)
-		var card := String(slot.get("card", ""))
-		var chip := UI.vbox(0)
-		chip.alignment = BoxContainer.ALIGNMENT_CENTER
+	var counts := [_gs.library_normal, _gs.library_advanced, _gs.library_high]
+	var any := false
+	for i in 3:
+		var count := int(counts[i])
+		if count <= 0:
+			continue
+		any = true
+		var chip := UI.hbox(3)
 		var icon_center := Control.new()
 		icon_center.custom_minimum_size = Vector2(38.0, 38.0)
 		icon_center.mouse_filter = Control.MOUSE_FILTER_STOP
 		icon_center.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		icon_center.gui_input.connect(_on_ball_icon_input.bind(ball_type))
-		var ball_icon := UI.ball_icon_type(ball_type, 34.0)
+		icon_center.gui_input.connect(_on_ball_icon_input.bind(i))
+		var ball_icon := UI.ball_icon_type(i, 34.0)
 		ball_icon.position = Vector2(2.0, 2.0)
 		icon_center.add_child(ball_icon)
 		chip.add_child(icon_center)
-		var card_label := UI.label("", 9,
-				FateConfig.COLOR_CRIMSON, HORIZONTAL_ALIGNMENT_CENTER)
-		card_label.custom_minimum_size = Vector2(44.0, 12.0)
-		card_label.clip_text = true
-		if card != "":
-			card_label.text = _short_card_name(card)
-		chip.add_child(card_label)
+		var count_label := UI.label("×%d" % count, 12, FateConfig.COLOR_TEXT)
+		count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		chip.add_child(count_label)
 		_slots_row.add_child(chip)
+	if not any:
+		_slots_row.add_child(UI.label("（空）", 12, FateConfig.COLOR_TEXT_DIM))
 
 
 func _short_card_name(card_id: String) -> String:
@@ -657,17 +699,23 @@ func _on_ball_icon_input(event: InputEvent, ball_type: int) -> void:
 
 
 func _on_open_items_pressed() -> void:
-	_open_character_tab(2)
+	_request_character_tab(2)
 
 
 func _on_open_balls_pressed() -> void:
-	_open_character_tab(1)
+	_request_character_tab(1)
 
 
-## 从商店打开个人信息面板并定位到指定 tab（0 角色信息 / 1 弹珠 / 2 卡牌）。
+## 通过独立高层 CanvasLayer 打开个人信息面板，避免被商店父 Control 裁剪/z 序遮挡；
+## 并 call_deferred 到下一帧，避免触屏按下事件被新面板吞掉。
+func _request_character_tab(tab_index: int) -> void:
+	call_deferred("_open_character_tab", tab_index)
+
+
 func _open_character_tab(tab_index: int) -> void:
 	UI.play_sfx("click")
 	if _char_panel != null and is_instance_valid(_char_panel):
+		_char_layer.move_to_front()
 		if _char_panel.has_method("open_to_tab"):
 			_char_panel.call("open_to_tab", tab_index)
 		elif _char_panel.has_method("open_panel"):
@@ -681,8 +729,15 @@ func _open_character_tab(tab_index: int) -> void:
 	if not (packed is PackedScene):
 		_flash("个人信息面板加载失败")
 		return
+	_char_layer = CanvasLayer.new()
+	_char_layer.name = "CharacterPanelLayer"
+	_char_layer.layer = 120
+	var host: Node = get_tree().current_scene
+	if host == null:
+		host = get_tree().root
+	host.add_child(_char_layer)
 	_char_panel = (packed as PackedScene).instantiate()
-	add_child(_char_panel)
+	_char_layer.add_child(_char_panel)
 	if _char_panel.has_signal("closed"):
 		_char_panel.connect("closed", Callable(self, "_on_char_panel_closed"))
 	if _char_panel.has_method("open_to_tab"):
@@ -695,6 +750,9 @@ func _on_char_panel_closed() -> void:
 	if _char_panel != null and is_instance_valid(_char_panel):
 		_char_panel.queue_free()
 	_char_panel = null
+	if _char_layer != null and is_instance_valid(_char_layer):
+		_char_layer.queue_free()
+	_char_layer = null
 	refresh()
 
 

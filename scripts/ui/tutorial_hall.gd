@@ -167,21 +167,21 @@ func _build_pages() -> Array:
 		{
 			"mode": "board",
 			"title": "⑧ 弹珠库",
-			"desc": "弹珠库存放三种琉璃珠。每关可合成一次：3 普通→命核 60%，3 命核→命源 40%，失败会返还；也可以长按珠子拖到 ③ 弹珠灯替换。",
+			"desc": "弹珠库存放三种琉璃珠。每关可合成 2 次：3 普通→命核 90%，3 命核→命源 60%，失败会返还；也可以长按珠子拖到 ③ 弹珠灯替换。",
 			"focus": [FateConfig.LIBRARY_AREA, FateConfig.HUD_CELL_BALL],
 			"legend": [
 				{"color": FateConfig.COLOR_TEXT, "name": "命运琉璃珠 · 5 分",
 					"desc": "最常见的基础琉璃珠"},
 				{"color": FateConfig.COLOR_GOLD, "name": "命核琉璃珠 · 10 分",
-					"desc": "3 颗命运珠有 60% 概率合成"},
+					"desc": "3 颗命运珠有 90% 概率合成"},
 				{"color": FateConfig.COLOR_VIOLET, "name": "命源琉璃珠 · 20 分",
-					"desc": "3 颗命核珠有 40% 概率合成"},
+					"desc": "3 颗命核珠有 60% 概率合成"},
 			],
 		},
 		{
 			"mode": "corridor",
 			"title": "走廊与局外行囊",
-			"desc": "每两间房之间要沿走廊前进：走近门即可开始试炼；在 NPC 附近停留 1 秒，可以听到这一间的命运故事。一局结束后，行囊里的琉璃珠与卡牌能带入下一局（最多 3 珠 / 2 卡）。",
+			"desc": "每两间房之间要沿走廊前进：走近门即可开始试炼；在 NPC 附近停留 1 秒，可以听到这一间的命运故事。一局结束后，行囊里的琉璃珠与卡牌能带入下一局（最多 5 珠 / 2 卡）。",
 			"focus": [],
 			"legend": [
 				{"color": FateConfig.COLOR_JADE, "name": "命运回廊",
@@ -866,10 +866,10 @@ class HallBoard extends Control:
 		var btn := Rect2(area.position + Vector2(240.0, 30.0), Vector2(150.0, 40.0))
 		draw_rect(btn, Color(0.16, 0.12, 0.05, 0.95), true)
 		draw_rect(btn, FateConfig.COLOR_GOLD_DIM, false, 1.0)
-		var tw := font.get_string_size("合成 60% / 40%",
+		var tw := font.get_string_size("合成 90% / 60%",
 				HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11).x
 		draw_string(font, btn.position + Vector2((btn.size.x - tw) * 0.5, 26.0),
-				"合成 60% / 40%", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11,
+				"合成 90% / 60%", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11,
 				FateConfig.COLOR_GOLD)
 		_text(area.position + Vector2(240.0, 84.0), "拖珠子到 ③ 替换", 10,
 				FateConfig.COLOR_TEXT_DIM)
@@ -1072,5 +1072,5 @@ class HallBoard extends Control:
 					Color(0.18, 0.13, 0.28, 1.0), true)
 			draw_rect(Rect2(pos, Vector2(32.0, 40.0)),
 					FateConfig.COLOR_GOLD_DIM, false, 1.0)
-		_text(bag.position + Vector2(250.0, 40.0), "最多带入 3 珠 · 2 卡", 12,
+		_text(bag.position + Vector2(250.0, 40.0), "最多带入 5 珠 · 2 卡", 12,
 				FateConfig.COLOR_TEXT_DIM)

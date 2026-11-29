@@ -16,7 +16,7 @@ const MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
 const META_PANEL_PATH := "res://scenes/ui/meta_panel.tscn"
 const CHARACTER_PANEL_PATH := "res://scenes/ui/character_panel.tscn"
 ## 触屏动作按钮统一矩形：交互 / 进入试炼 / 对话进入试炼共用
-const ACTION_BTN_RECT := Rect2(740.0, 430.0, 230.0, 68.0)
+const ACTION_BTN_RECT := Rect2(880.0, 430.0, 230.0, 68.0)
 
 var player = null
 var camera: Camera2D = null
@@ -360,9 +360,18 @@ func _build_cinematic() -> void:
 	_dialog_root.add_child(_blackout)
 	# P1 对话：左侧椭圆角色放大图（player_portrait，椭圆 mask + 淡蓝紫描边）
 	_dialog_portrait = TextureRect.new()
-	_dialog_portrait.position = Vector2(70.0, 118.0)
-	_dialog_portrait.size = Vector2(390.0, 480.0)
-	_dialog_portrait.texture = _portrait_texture
+	_dialog_portrait.position = Vector2(70.0, 200.0)
+	_dialog_portrait.size = Vector2(390.0, 430.0)
+	if _portrait_texture != null:
+		# v1.10：只露上半身（取原图顶部 320×330 区域），保留椭圆 mask
+		var portrait_atlas := AtlasTexture.new()
+		portrait_atlas.atlas = _portrait_texture
+		portrait_atlas.region = Rect2(0.0, 0.0,
+			minf(320.0, float(_portrait_texture.get_width())),
+			minf(330.0, float(_portrait_texture.get_height())))
+		_dialog_portrait.texture = portrait_atlas
+	else:
+		_dialog_portrait.texture = null
 	_dialog_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_dialog_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_dialog_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -389,7 +398,7 @@ void fragment() {
 	_dialog_root.add_child(_dialog_portrait)
 	# 右侧圆角文案框
 	var textbox := Panel.new()
-	textbox.position = Vector2(490.0, 150.0)
+	textbox.position = Vector2(490.0, 230.0)
 	textbox.size = Vector2(700.0, 360.0)
 	textbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box_style := StyleBoxFlat.new()
@@ -404,7 +413,7 @@ void fragment() {
 	textbox.add_theme_stylebox_override("panel", box_style)
 	_dialog_root.add_child(textbox)
 	_story_label = Label.new()
-	_story_label.position = Vector2(518.0, 178.0)
+	_story_label.position = Vector2(518.0, 258.0)
 	_story_label.size = Vector2(644.0, 300.0)
 	_story_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_story_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -427,7 +436,7 @@ void fragment() {
 	_dialog_root.add_child(_dialog_enter_btn)
 	_dialog_click_hint = Label.new()
 	_dialog_click_hint.text = "点击文本框继续"
-	_dialog_click_hint.position = Vector2(700.0, 520.0)
+	_dialog_click_hint.position = Vector2(700.0, 610.0)
 	_dialog_click_hint.size = Vector2(360.0, 28.0)
 	_dialog_click_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dialog_click_hint.add_theme_font_size_override("font_size", 16)

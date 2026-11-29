@@ -34,6 +34,8 @@ var library_advanced: int = 0
 var library_high: int = 0
 ## 本关已合成次数标记（每关只能合成一次）与商店刷新
 var synth_used: bool = false
+## v1.11：本关已合成次数（上限 2）
+var synth_used_count: int = 0
 var refresh_count: int = 0
 var level_coins_gained: int = 0
 ## 已购买待使用道具
@@ -60,6 +62,11 @@ var checkpoint_coins: int = -1
 var checkpoint_lib_normal: int = 0
 var checkpoint_lib_advanced: int = 0
 var checkpoint_lib_high: int = 0
+## v1.9：存档点快照也包含待用道具/已购道具/弹珠发射计数
+var checkpoint_pending: Array[String] = []
+var checkpoint_bought: Array[String] = []
+## v1.9：本关已发射弹珠次数（硬上限 7 次，归命拾珠囊等不得突破）
+var level_shots_fired: int = 0
 
 # ---- 局外行囊 ----
 var meta_balls_normal: int = 0
@@ -88,18 +95,11 @@ func start_new_run() -> void:
 	level = 1
 	level_score = 0
 	total_score = 0
-	library_normal = selected_balls_normal
-	library_advanced = selected_balls_advanced
-	library_high = selected_balls_high
-	meta_balls_normal = maxi(0, meta_balls_normal - selected_balls_normal)
-	meta_balls_advanced = maxi(0, meta_balls_advanced - selected_balls_advanced)
-	meta_balls_high = maxi(0, meta_balls_high - selected_balls_high)
+	# v1.9：开局不自动消费行囊；每关进入准备阶段时再从行囊选择带入
+	library_normal = 0
+	library_advanced = 0
+	library_high = 0
 	run_loadout_cards.clear()
-	for id in selected_cards:
-		if meta_cards.has(id):
-			meta_cards.erase(id)
-			run_loadout_cards.append(id)
-	meta_cards.sort()
 	selected_balls_normal = 0
 	selected_balls_advanced = 0
 	selected_balls_high = 0
@@ -107,8 +107,12 @@ func start_new_run() -> void:
 	pending_items.clear()
 	bought_items_this_room.clear()
 	slot_bonus_count = 0
+	level_shots_fired = 0
 	checkpoint = FateConfig.CHECKPOINT_CORRIDOR
 	checkpoint_purchases.clear()
+	checkpoint_pending.clear()
+	checkpoint_bought.clear()
+	synth_used_count = 0
 	run_items.clear()
 	fate_event = {}
 	ball_slots.clear()
@@ -124,8 +128,8 @@ func start_new_run() -> void:
 	save_game()
 	_emit_all()
 	meta_changed.emit()
-	print("[GameState] 新的一局开始：命核碎片=%d 带入=%d/%d 卡=%s" % [
-		coins, library_normal, library_advanced, str(run_loadout_cards)])
+	print("[GameState] 新的一局开始：命核碎片=%d 行囊=%d/%d/%d 卡=%d" % [
+		coins, meta_balls_normal, meta_balls_advanced, meta_balls_high, meta_cards.size()])
 
 ## 继续未完成的一局（关闭游戏后回到当前关）
 func has_resumable_run() -> bool:
@@ -167,25 +171,42 @@ func prepare_level(lv: int) -> void:
 	level_score = 0
 	level_coins_gained = 0
 	synth_used = false
+	synth_used_count = 0
 	refresh_count = 0
 	bought_items_this_room.clear()
 	slot_bonus_count = 0
 	pending_items.clear()
-	for id in run_loadout_cards:
-		pending_items.append(id)
-	# ③存档点续关：恢复本关已购买的道具（关卡从零开始，但购买保留）
-	if checkpoint == FateConfig.CHECKPOINT_LEVEL:
+	# v1.9：优先恢复③存档点购买；否则从行囊消费玩家选择的弹珠/道具
+	if checkpoint_purchases.size() > 0:
 		for id in checkpoint_purchases:
 			pending_items.append(id)
 			bought_items_this_room.append(id)
+	else:
+		library_normal = selected_balls_normal
+		library_advanced = selected_balls_advanced
+		library_high = selected_balls_high
+		meta_balls_normal = maxi(0, meta_balls_normal - selected_balls_normal)
+		meta_balls_advanced = maxi(0, meta_balls_advanced - selected_balls_advanced)
+		meta_balls_high = maxi(0, meta_balls_high - selected_balls_high)
+		for id in selected_cards:
+			if meta_cards.has(id):
+				meta_cards.erase(id)
+				pending_items.append(id)
+		meta_cards.sort()
+		selected_balls_normal = 0
+		selected_balls_advanced = 0
+		selected_balls_high = 0
+		selected_cards.clear()
 	ball_slots.clear()
 	var count := FateConfig.BALLS_PER_LEVEL
 	fate_event = roll_fate_event()
 	count += int(fate_event.get("bonus_ball", 0))
+	count = mini(count, FateConfig.MAX_SHOTS_PER_LEVEL)
 	for i in count:
 		ball_slots.append({"type": FateConfig.BALL_TYPE_FATE, "card": ""})
 	balls_total = count
 	balls_left = count
+	level_shots_fired = 0
 	slot_configs = roll_pocket_configs()
 	var extra_coins: int = int(fate_event.get("bonus_coin", 0))
 	if extra_coins != 0:
@@ -241,10 +262,14 @@ func get_pocket_bonus(index: int) -> String:
 func take_next_ball() -> Dictionary:
 	if balls_left <= 0:
 		return {}
+	# v1.9：每关硬上限 7 次发射（归命拾珠囊/额外弹珠不得突破）
+	if level_shots_fired >= FateConfig.MAX_SHOTS_PER_LEVEL:
+		return {}
 	var idx := balls_total - balls_left
 	idx = clampi(idx, 0, maxi(ball_slots.size() - 1, 0))
 	var slot: Dictionary = ball_slots[idx]
 	balls_left -= 1
+	level_shots_fired += 1
 	balls_changed.emit(balls_left, balls_total)
 	return {
 		"index": idx,
@@ -263,6 +288,14 @@ func award_ball_score(base: int, yellow_hits: int, slot_mult: float, buffed: boo
 	score_changed.emit(level_score, total_score)
 	return value
 
+## v1.11：道具直接加分（歧路回廊帖/归命拾珠囊）
+func add_direct_score(points: int) -> void:
+	if points <= 0:
+		return
+	level_score += points
+	total_score += points
+	score_changed.emit(level_score, total_score)
+
 func apply_pocket_bonus(index: int) -> String:
 	var bonus := get_pocket_bonus(index)
 	match bonus:
@@ -278,11 +311,48 @@ func apply_pocket_bonus(index: int) -> String:
 	return bonus
 
 func grant_extra_ball(type: int = 0) -> void:
+	# v1.9：本关可用弹珠最多 7 颗；v1.11：超出上限的弹珠直接进入弹珠库
+	if ball_slots.size() >= FateConfig.MAX_SHOTS_PER_LEVEL:
+		match clampi(type, 0, 2):
+			FateConfig.BALL_TYPE_SOURCE:
+				library_high += 1
+			FateConfig.BALL_TYPE_CORE:
+				library_advanced += 1
+			_:
+				library_normal += 1
+		library_changed.emit(library_normal, library_advanced, library_high)
+		return
 	ball_slots.append({"type": clampi(type, 0, 2), "card": ""})
 	balls_total += 1
 	balls_left += 1
 	balls_changed.emit(balls_left, balls_total)
 	items_changed.emit()
+
+## v1.9：归命拾珠囊——把弹珠收回弹珠库（不再加入本关发射序列）
+func recover_ball_to_library(type: int, extra_chance: bool = true) -> bool:
+	match clampi(type, 0, 2):
+		FateConfig.BALL_TYPE_SOURCE:
+			library_high += 1
+		FateConfig.BALL_TYPE_CORE:
+			library_advanced += 1
+		_:
+			library_normal += 1
+	if extra_chance and randf() < 0.6:
+		match clampi(type, 0, 2):
+			FateConfig.BALL_TYPE_SOURCE:
+				library_high += 1
+			FateConfig.BALL_TYPE_CORE:
+				library_advanced += 1
+			_:
+				library_normal += 1
+	library_changed.emit(library_normal, library_advanced, library_high)
+	return true
+
+func shots_remaining() -> int:
+	return maxi(0, FateConfig.MAX_SHOTS_PER_LEVEL - level_shots_fired)
+
+func can_fire_ball() -> bool:
+	return balls_left > 0 and level_shots_fired < FateConfig.MAX_SHOTS_PER_LEVEL
 
 ## 购买「命运的赠与/奖赏」：立刻获得一颗弹珠（加入本关可用弹珠）
 func add_ball_to_slots(type: int) -> void:
@@ -323,8 +393,11 @@ func synthesize_core() -> Dictionary:
 		return {"ok": false, "reason": "本关已合成过"}
 	if library_normal < FateConfig.SYNTH_CORE_COST:
 		return {"ok": false, "reason": "命运琉璃珠不足3颗"}
+	if synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL:
+		return {'ok': false, 'reason': '本关合成次数已用尽'}
 	library_normal -= FateConfig.SYNTH_CORE_COST
-	synth_used = true
+	synth_used_count += 1
+	synth_used = synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL
 	var ok := randf() < FateConfig.SYNTH_CORE_SUCCESS
 	if ok:
 		library_advanced += 1
@@ -340,8 +413,11 @@ func synthesize_source() -> Dictionary:
 		return {"ok": false, "reason": "本关已合成过"}
 	if library_advanced < FateConfig.SYNTH_SOURCE_COST:
 		return {"ok": false, "reason": "命核琉璃珠不足3颗"}
+	if synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL:
+		return {'ok': false, 'reason': '本关合成次数已用尽'}
 	library_advanced -= FateConfig.SYNTH_SOURCE_COST
-	synth_used = true
+	synth_used_count += 1
+	synth_used = synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL
 	var ok := randf() < FateConfig.SYNTH_SOURCE_SUCCESS
 	if ok:
 		library_high += 1
@@ -611,19 +687,28 @@ func spend_coins(n: int) -> bool:
 func finish_level(victory: bool) -> void:
 	if not victory:
 		return
-	var reward := FateConfig.CLEAR_COIN_REWARD * get_coin_mult()
-	var idx := clampi(level, 1, FateConfig.MAX_LEVEL) - 1
-	reward += FateConfig.LEVEL_CLEAR_BONUS[idx]
-	coins += reward
+	# v1.9：每关胜利固定发放 5 枚命核碎片
+	coins += FateConfig.CLEAR_COIN_REWARD
+	# 本关剩余未发射弹珠 → 行囊（由玩家在下一关前自行选择带入）
 	for i in range(balls_total - balls_left, ball_slots.size()):
 		var slot: Dictionary = ball_slots[i]
 		match int(slot.get("type", 0)):
 			FateConfig.BALL_TYPE_SOURCE:
-				library_high += 1
+				meta_balls_high += 1
 			FateConfig.BALL_TYPE_CORE:
-				library_advanced += 1
+				meta_balls_advanced += 1
 			_:
-				library_normal += 1
+				meta_balls_normal += 1
+	# 弹药库中的弹珠与未使用道具也全部进入行囊
+	meta_balls_normal += library_normal
+	meta_balls_advanced += library_advanced
+	meta_balls_high += library_high
+	library_normal = 0
+	library_advanced = 0
+	library_high = 0
+	for id in pending_items:
+		meta_cards.append(id)
+	pending_items.clear()
 	balls_left = 0
 	coins_changed.emit(coins)
 	library_changed.emit(library_normal, library_advanced, library_high)
@@ -650,15 +735,20 @@ func mark_checkpoint(point: int, purchases: Array[String] = []) -> void:
 	checkpoint = clampi(point, FateConfig.CHECKPOINT_CORRIDOR, FateConfig.CHECKPOINT_CLEAR)
 	if checkpoint == FateConfig.CHECKPOINT_LEVEL:
 		checkpoint_purchases = purchases.duplicate()
-	elif checkpoint == FateConfig.CHECKPOINT_CORRIDOR or checkpoint == FateConfig.CHECKPOINT_SHOP:
+	elif checkpoint == FateConfig.CHECKPOINT_CORRIDOR or checkpoint == FateConfig.CHECKPOINT_CLEAR:
 		checkpoint_purchases.clear()
-	if checkpoint == FateConfig.CHECKPOINT_SHOP:
+	# ②商店 / ③关卡开始：保存完整资源快照（货币/弹珠库/待用道具/已购道具）
+	if checkpoint == FateConfig.CHECKPOINT_SHOP or checkpoint == FateConfig.CHECKPOINT_LEVEL:
 		checkpoint_coins = coins
 		checkpoint_lib_normal = library_normal
 		checkpoint_lib_advanced = library_advanced
 		checkpoint_lib_high = library_high
+		checkpoint_pending = pending_items.duplicate()
+		checkpoint_bought = bought_items_this_room.duplicate()
 	else:
 		checkpoint_coins = -1
+		checkpoint_pending.clear()
+		checkpoint_bought.clear()
 	save_game()
 
 func get_checkpoint_purchases() -> Array[String]:
@@ -689,6 +779,20 @@ func mark_npc_seen(lv: int) -> void:
 	save_game()
 
 func fail_room() -> Dictionary:
+	# v1.9：第九关失败时检查行囊是否拥有命源琉璃珠；有则进入隐藏第10关
+	if level == FateConfig.MAX_LEVEL - 1 and has_source_ball():
+		level = FateConfig.MAX_LEVEL
+		level_score = 0
+		checkpoint = FateConfig.CHECKPOINT_CORRIDOR
+		checkpoint_purchases.clear()
+		save_game()
+		print("[GameState] 第九关失败但拥有命源琉璃珠 → 进入隐藏第10关")
+		return {
+			"victory": false,
+			"advance_to_hidden": true,
+			"level": level,
+			"story": "",
+		}
 	var shards := int(total_score / 10.0) + int(fate_event.get("shard_bonus", 0))
 	if double_mode:
 		shards = int(shards / float(FateConfig.DOUBLE_MODE_FAIL_SHARD_DIV))
@@ -834,6 +938,8 @@ func save_game() -> void:
 		"checkpoint_lib_normal": checkpoint_lib_normal,
 		"checkpoint_lib_advanced": checkpoint_lib_advanced,
 		"checkpoint_lib_high": checkpoint_lib_high,
+		"checkpoint_pending": checkpoint_pending,
+		"checkpoint_bought": checkpoint_bought,
 		# 进行中的一局
 		"run_active": run_active,
 		"run_level": level,
@@ -842,6 +948,9 @@ func save_game() -> void:
 		"run_library_normal": library_normal,
 		"run_library_advanced": library_advanced,
 		"run_library_high": library_high,
+		"run_pending_items": pending_items,
+		"run_bought_items": bought_items_this_room,
+		"run_level_shots_fired": level_shots_fired,
 		"run_loadout_cards": run_loadout_cards,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -884,6 +993,12 @@ func load_save() -> void:
 	checkpoint_lib_normal = int(parsed.get("checkpoint_lib_normal", 0))
 	checkpoint_lib_advanced = int(parsed.get("checkpoint_lib_advanced", 0))
 	checkpoint_lib_high = int(parsed.get("checkpoint_lib_high", 0))
+	checkpoint_pending.clear()
+	for c in parsed.get("checkpoint_pending", []):
+		checkpoint_pending.append(String(c))
+	checkpoint_bought.clear()
+	for c in parsed.get("checkpoint_bought", []):
+		checkpoint_bought.append(String(c))
 	selected_cards.clear()
 	for c in parsed.get("selected_cards", []):
 		selected_cards.append(String(c))
@@ -900,15 +1015,29 @@ func load_save() -> void:
 	library_normal = int(parsed.get("run_library_normal", 0))
 	library_advanced = int(parsed.get("run_library_advanced", 0))
 	library_high = int(parsed.get("run_library_high", 0))
+	pending_items.clear()
+	for c in parsed.get("run_pending_items", []):
+		pending_items.append(String(c))
+	bought_items_this_room.clear()
+	for c in parsed.get("run_bought_items", []):
+		bought_items_this_room.append(String(c))
+	level_shots_fired = int(parsed.get("run_level_shots_fired", 0))
 	run_loadout_cards.clear()
 	for c in parsed.get("run_loadout_cards", []):
 		run_loadout_cards.append(String(c))
-	# ② 商店存档点读档：恢复到进店前的资源快照（未购买成功则重新购买）
-	if checkpoint == FateConfig.CHECKPOINT_SHOP and checkpoint_coins >= 0:
+	# ②商店 / ③关卡开始 读档：恢复到对应存档点的完整资源快照
+	if (checkpoint == FateConfig.CHECKPOINT_SHOP or checkpoint == FateConfig.CHECKPOINT_LEVEL) \
+			and checkpoint_coins >= 0:
 		coins = checkpoint_coins
 		library_normal = checkpoint_lib_normal
 		library_advanced = checkpoint_lib_advanced
 		library_high = checkpoint_lib_high
+		pending_items.clear()
+		for c in checkpoint_pending:
+			pending_items.append(String(c))
+		bought_items_this_room.clear()
+		for c in checkpoint_bought:
+			bought_items_this_room.append(String(c))
 	if run_active and level > FateConfig.MAX_LEVEL:
 		run_active = false
 	print("[GameState] 存档读取：最高分=%d 碎片=%d 行囊=%d/%d 卡=%d 进行中=%s 第%d关" % [

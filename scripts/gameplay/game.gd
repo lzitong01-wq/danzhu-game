@@ -35,6 +35,8 @@ var fx = null
 var camera: Camera2D = null
 
 var _active_balls: Array = []
+## v1.11：黏在立柱上的弹珠（保留在场，每次新发射触发一次立柱效果）
+var _stuck_balls: Array = []
 var _break_active := false
 var _break_timer := 0.0
 var _hud_layer: CanvasLayer = null
@@ -89,24 +91,31 @@ func _process(delta: float) -> void:
 		_refresh_hud()
 		if phase == Phase.PREP:
 			_refresh_prep_ui()
-	# ⑥ 运动改变区：只有在「台面有球、且轨道区 x>1216 没有球」时才关闸；
-	# 若台面球与轨道球同时存在，先把轨道内的球向左推，避免闸门夹球。
-	if phase == Phase.PLAY and not bool(board.is_gate_closed()):
-		var has_playfield := false
-		var rail_balls: Array = []
+	# v1.10 单向护栏兜底：PLAY 中禁止球在右侧 gate 区域向右运动
+	if phase == Phase.PLAY:
 		for ball in _active_balls:
 			if ball == null or not is_instance_valid(ball):
 				continue
-			if float(ball.global_position.x) > FateConfig.RAIL_LEFT:
-				rail_balls.append(ball)
-			else:
-				has_playfield = true
-		if has_playfield and rail_balls.is_empty():
+			var bpos: Vector2 = ball.global_position
+			var bvel: Vector2 = ball.linear_velocity
+			if bpos.x > 1150.0 and bpos.y < 400.0 and bvel.x > 0.0:
+				bvel.x = -absf(bvel.x) * 0.85
+				ball.linear_velocity = bvel
+	# ⑥ 运动改变区：所有球都完全离开 gate 区（x<RAIL_LEFT-80 且 y>380）才关闸；
+	# 球还在 gate 高度/右侧时保持打开，避免关闭瞬间把球弹回。
+	if phase == Phase.PLAY and not bool(board.is_gate_closed()):
+		var any_ball := false
+		var all_clear := true
+		for ball in _active_balls:
+			if ball == null or not is_instance_valid(ball):
+				continue
+			any_ball = true
+			var bx := float(ball.global_position.x)
+			var by := float(ball.global_position.y)
+			if bx > FateConfig.RAIL_LEFT - 80.0 or by <= 380.0:
+				all_clear = false
+		if any_ball and all_clear:
 			board.set_gate_closed(true)
-		elif has_playfield:
-			for ball in rail_balls:
-				if float(ball.global_position.y) < 260.0:
-					ball.linear_velocity.x = -520.0
 	if phase == Phase.PLAY:
 		_update_break_state(delta)
 		_check_level_end()
@@ -536,10 +545,22 @@ func _on_equip_requested(item_id: String, screen_pos: Vector2) -> void:
 func _on_launch_requested(power_t: float) -> void:
 	if phase != Phase.PLAY or not _active_balls.is_empty():
 		return
-	var info := GameState.take_next_ball()
-	if info.is_empty():
+	if GameState.level_shots_fired >= FateConfig.MAX_SHOTS_PER_LEVEL:
+		_hud_error("本关发射次数已用尽（%d/%d）" % [FateConfig.MAX_SHOTS_PER_LEVEL, FateConfig.MAX_SHOTS_PER_LEVEL])
+		if launcher != null:
+			launcher.set_locked(true)
+		return
+	if not GameState.can_fire_ball():
 		_hud_error("没有可用的弹珠了")
 		return
+	var info := GameState.take_next_ball()
+	if info.is_empty():
+		_hud_error("本关发射次数已用尽（%d/%d）" % [FateConfig.MAX_SHOTS_PER_LEVEL, FateConfig.MAX_SHOTS_PER_LEVEL])
+		if launcher != null:
+			launcher.set_locked(true)
+		return
+	# v1.11：每次新弹珠发射时，已黏在立柱上的球各触发一次该柱效果
+	_trigger_stuck_pegs()
 	var card := String(info.get("card", ""))
 	var ball = BALL_SCRIPT.new()
 	ball.type = int(info.get("type", FateConfig.BALL_TYPE_FATE))
@@ -556,7 +577,8 @@ func _on_launch_requested(power_t: float) -> void:
 			speed *= 1.3
 		"shrinkcard":
 			speed *= FateConfig.SHRINK_SPEED_MULT
-	ball.linear_velocity = Vector2(0.0, -speed)
+	# v1.11：脚本化强制出膛：上行无碰撞/无重力，到入口点强制平抛进入台面
+	ball.begin_scripted_launch(-speed * 0.92, -speed * 0.08, maxf(900.0, speed * 1.1))
 	board.set_gate_closed(false)
 	if launcher != null:
 		launcher.set_locked(true)
@@ -572,7 +594,7 @@ func _register_ball(ball: Node) -> void:
 	ball.connect("peg_hit", Callable(self, "_on_ball_peg_hit"))
 	ball.connect("fell_out", Callable(self, "_on_ball_fell_out").bind(ball))
 	ball.connect("white_coin", Callable(self, "_on_ball_white_coin"))
-	ball.connect("stuck_at", Callable(self, "_on_ball_stuck"))
+	ball.connect("stuck_at", Callable(self, "_on_ball_stuck").bind(ball))
 	ball.connect("split_requested", Callable(self, "_on_ball_split_requested").bind(ball))
 	ball.connect("eroded", Callable(self, "_on_ball_eroded").bind(ball))
 	ball.connect("recalled", Callable(self, "_on_ball_recalled").bind(ball))
@@ -587,19 +609,55 @@ func _on_ball_eroded(world_pos: Vector2, ball: Node) -> void:
 		fx.burst(world_pos, FateConfig.COLOR_JADE, 14, 200.0)
 	_finish_ball(ball)
 
-## 归命拾珠囊：弹珠被收回弹珠库，60% 额外获得一颗同型珠
+## 归命拾珠囊：弹珠收回弹珠库（60% 额外同型），并按回收弹珠基础分加分
 func _on_ball_recalled(world_pos: Vector2, ball_type: int, ball: Node) -> void:
 	if ball == null or not is_instance_valid(ball):
 		return
 	Audio.play_sfx("coin")
-	GameState.grant_extra_ball(ball_type)
-	var extra := randf() < 0.6
-	if extra:
-		GameState.grant_extra_ball(ball_type)
+	var lib_before := int(GameState.library_normal) + int(GameState.library_advanced) + int(GameState.library_high)
+	GameState.recover_ball_to_library(ball_type, true)
+	var lib_after := int(GameState.library_normal) + int(GameState.library_advanced) + int(GameState.library_high)
+	var gained := maxi(lib_after - lib_before, 1)
+	var points := GameState.get_ball_base(ball_type) * gained
+	GameState.add_direct_score(points)
 	if fx != null:
-		fx.popup("收回弹珠" + (" +1" if extra else ""), world_pos + Vector2(0.0, -26.0), FateConfig.COLOR_GOLD, 24)
+		fx.popup("收回弹珠库 +%d分" % points, world_pos + Vector2(0.0, -26.0), FateConfig.COLOR_GOLD, 24)
 	_refresh_hud()
 	_finish_ball(ball)
+
+## v1.11：每次新发射时，触发所有仍黏在立柱上的弹珠对应的立柱效果（每球每轮一次）
+func _trigger_stuck_pegs() -> void:
+	for ball in _stuck_balls:
+		if ball == null or not is_instance_valid(ball):
+			continue
+		if not bool(ball.get("stuck")):
+			continue
+		var peg_type := int(ball.get("stuck_peg_type"))
+		var ball_type := int(ball.get("type"))
+		var pos: Vector2 = ball.global_position
+		match peg_type:
+			FateConfig.PEG_TYPE_YELLOW:
+				var gain := GameState.get_ball_base(ball_type)
+				GameState.add_direct_score(gain)
+				if fx != null:
+					fx.popup("黄柱余响 +%d" % gain, pos + Vector2(0.0, -26.0), FateConfig.COLOR_GOLD, 22)
+			FateConfig.PEG_TYPE_WHITE:
+				var coins := GameState.white_coin_amount()
+				GameState.add_coins(coins)
+				if fx != null:
+					fx.popup("白柱余响 命核+%d" % coins, pos + Vector2(0.0, -26.0), FateConfig.COLOR_WHITE_PEG, 22)
+			FateConfig.PEG_TYPE_BLACK:
+				var pen := FateConfig.BLACK_PENALTY * GameState.get_penalty_mult()
+				GameState.level_score = maxi(0, GameState.level_score - pen)
+				GameState.total_score = maxi(0, GameState.total_score - pen)
+				GameState.score_changed.emit(GameState.level_score, GameState.total_score)
+				if fx != null:
+					fx.popup("黑柱余响 -%d" % pen, pos + Vector2(0.0, -26.0), Color(0.62, 0.42, 0.95), 22)
+			FateConfig.PEG_TYPE_GREEN:
+				if fx != null:
+					fx.popup("绿线余响", pos + Vector2(0.0, -26.0), FateConfig.COLOR_JADE, 22)
+				Audio.play_sfx("peg_green", -2.0)
+		_refresh_hud()
 
 func _on_ball_peg_hit(peg_type: int, world_pos: Vector2, equipped: String) -> void:
 	var sfx := &"peg"
@@ -636,11 +694,21 @@ func _on_ball_white_coin(world_pos: Vector2) -> void:
 		fx.popup("命核 +%d" % amount, world_pos + Vector2(0.0, -26.0), FateConfig.COLOR_GOLD, 24)
 	_refresh_hud()
 
-func _on_ball_stuck(world_pos: Vector2) -> void:
+## 命链粘性勾：球完全冻结在本轮结束，0.6s 后从场上移除（不弹开）
+func _on_ball_stuck(world_pos: Vector2, ball: Node) -> void:
 	Audio.play_sfx("guardian", -4.0)
 	if fx != null:
 		fx.burst(world_pos, FateConfig.COLOR_JADE, 10, 120.0)
-		fx.popup("黏住", world_pos + Vector2(0.0, -22.0), FateConfig.COLOR_JADE, 22)
+		fx.popup("黏住 · 待下一球触发", world_pos + Vector2(0.0, -22.0), FateConfig.COLOR_JADE, 22)
+	if ball == null or not is_instance_valid(ball):
+		return
+	# 从活动球中移除（允许下一球发射），但保留冻结在场，供每次新发射触发效果
+	_active_balls.erase(ball)
+	if not _stuck_balls.has(ball):
+		_stuck_balls.append(ball)
+	if launcher != null and phase == Phase.PLAY:
+		launcher.set_locked(not GameState.can_fire_ball())
+	_check_level_end()
 
 ## 分裂卡：撞到第一根柱子后由 ball 发出请求，这里生成 2 颗副球（共 3 颗）
 ## 信号参数顺序：split_requested(world_pos, velocity) + bind(ball)
@@ -757,7 +825,8 @@ func _finish_ball(ball: Node) -> void:
 	if ball != null and is_instance_valid(ball):
 		ball.queue_free()
 	if launcher != null and phase == Phase.PLAY:
-		launcher.set_locked(GameState.balls_left <= 0)
+		# 7 发硬上限：发射次数用尽或没有剩余弹珠时锁定
+		launcher.set_locked(not GameState.can_fire_ball())
 	_check_level_end()
 
 func _cleanup_active_balls() -> void:
@@ -765,6 +834,10 @@ func _cleanup_active_balls() -> void:
 		if ball != null and is_instance_valid(ball):
 			ball.queue_free()
 	_active_balls.clear()
+	for ball in _stuck_balls:
+		if ball != null and is_instance_valid(ball):
+			ball.queue_free()
+	_stuck_balls.clear()
 
 # ================= 关卡判定 =================
 
@@ -778,10 +851,10 @@ func _check_level_end() -> void:
 		_level_resolved = true
 		_on_level_cleared()
 		return
-	if GameState.balls_left > 0:
-		return
-	_level_resolved = true
-	_on_run_failed()
+	# 7 发硬上限：发射次数用尽即失败（即使还有未使用的槽位奖励）
+	if not GameState.can_fire_ball():
+		_level_resolved = true
+		_on_run_failed()
 
 func _on_level_cleared() -> void:
 	phase = Phase.TRANSITION
@@ -817,6 +890,17 @@ func _on_run_failed() -> void:
 		fx.flash(Color(0.08, 0.0, 0.12), 0.35, 0.8)
 		fx.shake(4.0)
 	var summary := GameState.fail_room()
+	# v1.9：第九关失败且行囊拥有命源琉璃珠 → 不显示失败结算，直接进入隐藏第10关
+	if bool(summary.get("advance_to_hidden", false)):
+		await get_tree().create_timer(0.8).timeout
+		if not is_inside_tree():
+			return
+		GameState.prepare_level(FateConfig.MAX_LEVEL)
+		Audio.play_sfx("door")
+		var err := get_tree().change_scene_to_file(GAME_SCENE_PATH)
+		if err != OK:
+			_show_result(false, summary)
+		return
 	await get_tree().create_timer(0.8).timeout
 	if not is_inside_tree():
 		return

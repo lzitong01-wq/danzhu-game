@@ -16,6 +16,14 @@ v1.6：
   - 新增 SFX：success（成功嗡）、synth_fail（合成失败咔）、door（开门 2.6s）；
     并按策划案调整 click（130~150ms 轻击）、slot（入槽啵 150ms）、launch（嗡鸣+尾音）。
 
+v1.12：
+  - 7 类核心音效改为对齐 demo.mp3 的温暖中频风格：F 大调五声（F G A C D）、
+    柔和正弦/三角 + 低通、短包络（attack 2~8ms、decay 60~150ms），避免方波与高频噪声；
+    涉及 click / peg / success / synth_fail / slot / launch / door，键名不变。
+v1.12b：
+  - 其余 9 个音效（peg_yellow / peg_green / coin / buy / guardian / crack / void /
+    win / lose）也统一为同一套暖中频音色，全部 16 个 SFX 不再有 8bit 方波刺耳感。
+
 循环处理：
   - 循环 BGM 按整小节长度合成；音符与延迟均做回绕（wrap / 循环 shift）
   - 首尾各 1.5ms 余弦渐变，消除 OGG 首尾采样跳变
@@ -87,11 +95,19 @@ def pitch(name):
 
 
 PENTA = [0, 3, 5, 7, 10]  # D 小调五声音阶
+FPENTA = [0, 2, 4, 7, 9]  # F 大调五声音阶：F G A C D
 
 
 def penta(deg, octave):
     deg = int(deg) % 5
     midi = 12 * (int(octave) + 1) + 2 + PENTA[deg]
+    return 440.0 * 2.0 ** ((midi - 69) / 12.0)
+
+
+def fpenta(deg, octave):
+    """F 大调五声取音：0..4 -> F G A C D（供 v1.12 暖中频音效使用）。"""
+    deg = int(deg) % 5
+    midi = 12 * (int(octave) + 1) + 5 + FPENTA[deg]
     return 440.0 * 2.0 ** ((midi - 69) / 12.0)
 
 
@@ -911,237 +927,358 @@ def _blip(freq, dur, duty=0.5, decay_tau=None, slide_to=None):
                  slide_to=slide_to, attack=0.001, release=0.004)
 
 
+# ---- v1.12 温暖音色（对齐 demo.mp3：F 调、中频为主、柔和正弦/三角 + 低通）----
+def soft_sine(freq, dur, amp=1.0, attack=0.004, release=0.02,
+              decay_tau=None, slide_to=None, vib_hz=0.0, vib_cents=0.0):
+    """柔和正弦音（无方波、无高频毛刺）。"""
+    ph, t, n = _phase_series(freq, dur, slide_to, vib_hz, vib_cents)
+    return amp * np.sin(ph) * _env(t, dur, attack, release, decay_tau)
+
+
+def warm_tone(freq, dur, amp=1.0, attack=0.004, release=0.02,
+              decay_tau=None, slide_to=None, vib_hz=0.0, vib_cents=0.0):
+    """正弦 + 少量二/三次谐波：比纯正弦更温暖，仍远比方波柔和。"""
+    ph, t, n = _phase_series(freq, dur, slide_to, vib_hz, vib_cents)
+    env = _env(t, dur, attack, release, decay_tau)
+    wave = np.sin(ph) + 0.16 * np.sin(2.0 * ph) + 0.05 * np.sin(3.0 * ph)
+    return amp * wave * env
+
+
+def warm_chord(freqs, dur, amp=1.0, attack=0.005, release=0.03,
+               decay_tau=None, detune=0.004, vib_hz=0.0, vib_cents=0.0):
+    """温暖和弦：每个音两条轻微失谐的正弦，产生柔和的“嗡”拍音。"""
+    out = np.zeros(nsamp(dur))
+    for f in freqs:
+        g = amp / (len(freqs) * 2.0)
+        for dt in (-detune, detune):
+            out += soft_sine(f * (1.0 + dt), dur, amp=g, attack=attack,
+                             release=release, decay_tau=decay_tau,
+                             vib_hz=vib_hz, vib_cents=vib_cents)
+    return out
+
+
+def warm_lp(x, cutoff=2600.0):
+    """整体低通，去掉可能的高频毛刺，贴近 demo 的暖中频。"""
+    return lin_lp(x, cutoff, order=2)
+
+
 def sfx_launch(rng):
-    # 音效6：130~150ms 发射嗡鸣 + 短尾音（总长约 0.30s）
+    # 音效6：145ms 发射嗡鸣 + 尾音（总约 0.30s），F 调暖音上扫
     dur = 0.30
     n = nsamp(dur)
     t = tline(n)
     out = np.zeros(n)
-    # 嗡鸣主体：两个失谐方波上扫
-    overlay(out, pulse(180.0, 0.145, duty=0.25, amp=1.0, attack=0.004,
-                       release=0.02, decay_tau=0.09, slide_to=760.0,
-                       vib_hz=32.0, vib_cents=25.0), 0.0, 0.85)
-    overlay(out, pulse(186.0, 0.145, duty=0.125, amp=1.0, attack=0.004,
-                       release=0.02, decay_tau=0.09, slide_to=730.0,
-                       vib_hz=29.0, vib_cents=25.0), 0.0, 0.45)
-    # 尾音
-    overlay(out, pulse(760.0, 0.14, duty=0.5, amp=1.0, attack=0.002,
-                       release=0.05, decay_tau=0.07), 0.11, 0.18)
-    # 气流噪声
-    nz = noise_burst(dur, amp=1.0, hp=600.0, lp=8000.0, rng=rng)[:n]
-    nz *= np.minimum(1.0, t / 0.02) * np.exp(-t / 0.12)
-    out += 0.28 * nz
-    return finalize_sfx(out, peak_db=-1.0, fade_out=0.04)
+    overlay(out, warm_tone(174.61, 0.145, amp=0.90, attack=0.005,
+                           release=0.03, decay_tau=0.10,
+                           slide_to=698.46, vib_hz=7.0, vib_cents=10.0),
+            0.0, 0.8)
+    overlay(out, soft_sine(261.63, 0.145, amp=0.45, attack=0.005,
+                           release=0.03, decay_tau=0.09,
+                           slide_to=1046.5), 0.0, 0.35)
+    # 尾音：F5 / C6 轻柔余韵
+    overlay(out, soft_sine(698.46, 0.12, amp=0.30, attack=0.004,
+                           release=0.06, decay_tau=0.07), 0.14, 0.30)
+    overlay(out, soft_sine(1046.5, 0.10, amp=0.18, attack=0.004,
+                           release=0.05, decay_tau=0.06), 0.15, 0.20)
+    # 低通气流噪声（很轻，不刺耳）
+    nz = noise_burst(dur, amp=1.0, hp=200.0, lp=1400.0, rng=rng)[:n]
+    nz *= np.minimum(1.0, t / 0.03) * np.exp(-t / 0.14)
+    out += 0.12 * nz
+    out = warm_lp(out, 2600.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.05)
 
 
 def sfx_peg(rng):
+    # 音效2：弹珠玻璃碰撞，80ms：A5/C6/F5 柔和泛音（玻璃感但温暖）
     dur = 0.08
     out = np.zeros(nsamp(dur))
-    overlay(out, _blip(1520.0, dur, duty=0.125, decay_tau=0.018), 0.0, 0.9)
-    overlay(out, noise_burst(0.01, amp=0.7, hp=2000.0, lp=12000.0,
-                             rng=rng), 0.0, 0.5)
-    return finalize_sfx(out, peak_db=-1.0, fade_out=0.012)
+    overlay(out, soft_sine(880.0, 0.07, amp=0.80, attack=0.002,
+                           release=0.02, decay_tau=0.035), 0.0, 0.8)
+    overlay(out, soft_sine(1046.5, 0.065, amp=0.55, attack=0.002,
+                           release=0.02, decay_tau=0.028), 0.0, 0.65)
+    overlay(out, soft_sine(698.46, 0.08, amp=0.45, attack=0.002,
+                           release=0.02, decay_tau=0.045), 0.0, 0.45)
+    overlay(out, soft_sine(1760.0, 0.04, amp=0.18, attack=0.001,
+                           release=0.01, decay_tau=0.018), 0.0, 0.25)
+    overlay(out, noise_burst(0.008, amp=1.0, hp=1500.0, lp=5000.0,
+                             decay_tau=0.003, rng=rng), 0.0, 0.10)
+    out = warm_lp(out, 5200.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.012)
 
 
 def sfx_peg_yellow(rng):
+    # 黄柱碰撞：与 peg 同族但更亮的暖玻璃音（A5/C6/F5/F6，低通 5.5k）
     dur = 0.12
     out = np.zeros(nsamp(dur))
-    overlay(out, _blip(2280.0, dur, duty=0.25, decay_tau=0.035), 0.0, 0.85)
-    overlay(out, _blip(3420.0, dur, duty=0.125, decay_tau=0.02), 0.0, 0.30)
-    return finalize_sfx(out, peak_db=-1.0)
+    overlay(out, soft_sine(880.0, 0.11, amp=0.70, attack=0.002,
+                           release=0.02, decay_tau=0.040), 0.0, 0.80)
+    overlay(out, soft_sine(1046.5, 0.10, amp=0.55, attack=0.002,
+                           release=0.02, decay_tau=0.030), 0.0, 0.65)
+    overlay(out, soft_sine(698.46, 0.12, amp=0.40, attack=0.002,
+                           release=0.02, decay_tau=0.050), 0.0, 0.45)
+    overlay(out, soft_sine(1396.9, 0.06, amp=0.18, attack=0.001,
+                           release=0.01, decay_tau=0.020), 0.0, 0.25)
+    overlay(out, noise_burst(0.008, amp=1.0, hp=1200.0, lp=5000.0,
+                             decay_tau=0.003, rng=rng), 0.0, 0.08)
+    out = warm_lp(out, 5500.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.012)
 
 
 def sfx_peg_green(rng):
+    # 绿柱碰撞：玉质双音（F5 → A5），暖正弦 + 轻 C5 底
     dur = 0.15
     out = np.zeros(nsamp(dur))
-    overlay(out, _blip(1046.0, 0.09, duty=0.25, decay_tau=0.04), 0.0, 0.75)
-    overlay(out, _blip(1568.0, 0.10, duty=0.25, decay_tau=0.04), 0.028, 0.65)
-    overlay(out, triangle(1046.0, dur, amp=1.0, decay_tau=0.05), 0.0, 0.28)
-    return finalize_sfx(out, peak_db=-1.0)
+    overlay(out, soft_sine(698.46, 0.11, amp=0.75, attack=0.002,
+                           release=0.02, decay_tau=0.050), 0.0, 0.80)
+    overlay(out, soft_sine(880.0, 0.10, amp=0.70, attack=0.002,
+                           release=0.02, decay_tau=0.050), 0.030, 0.70)
+    overlay(out, soft_sine(523.25, 0.15, amp=0.35, attack=0.003,
+                           release=0.03, decay_tau=0.060), 0.0, 0.35)
+    overlay(out, noise_burst(0.008, amp=1.0, hp=800.0, lp=4000.0,
+                             decay_tau=0.003, rng=rng), 0.0, 0.06)
+    out = warm_lp(out, 4200.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.02)
 
 
 def sfx_slot(rng):
-    # 音效5：入槽“啵” 150ms：快速下滑脉冲 + 低频 pop
+    # 音效5：入槽“啵”，150ms 圆润下滑（A4→C4 + C5/A4 轻音）
     dur = 0.15
     out = np.zeros(nsamp(dur))
-    overlay(out, pulse(720.0, 0.11, duty=0.5, amp=1.0, attack=0.002,
-                       release=0.02, decay_tau=0.035, slide_to=300.0),
-            0.0, 0.75)
-    overlay(out, triangle(170.0, 0.10, amp=1.0, attack=0.002, release=0.02,
-                          decay_tau=0.03, slide_to=85.0), 0.0, 0.55)
-    overlay(out, noise_burst(0.02, amp=1.0, hp=1200.0, lp=7000.0,
-                             decay_tau=0.008, rng=rng), 0.0, 0.25)
-    return finalize_sfx(out, peak_db=-1.0, fade_out=0.02)
+    overlay(out, warm_tone(440.0, 0.12, amp=0.90, attack=0.003,
+                           release=0.03, decay_tau=0.09,
+                           slide_to=261.63), 0.0, 0.8)
+    overlay(out, warm_tone(523.25, 0.09, amp=0.55, attack=0.003,
+                           release=0.03, decay_tau=0.06), 0.0, 0.45)
+    overlay(out, soft_sine(349.23, 0.07, amp=0.30, attack=0.003,
+                           release=0.02, decay_tau=0.05), 0.0, 0.30)
+    overlay(out, soft_sine(87.31, 0.10, amp=0.30, attack=0.005,
+                           release=0.03, decay_tau=0.05), 0.0, 0.35)
+    out = warm_lp(out, 2000.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.02)
 
 
 def sfx_void(rng):
+    # 虚空：低频下坠 + 低通噪声涌起（暖暗，但保留中频“坠入感”）
     dur = 0.7
     n = nsamp(dur)
     t = tline(n)
-    out = 0.65 * pulse(620.0, dur, duty=0.5, amp=1.0, decay_tau=0.35,
-                       slide_to=62.0, attack=0.003)[:n]
-    nz = noise_burst(dur, amp=1.0, hp=200.0, lp=7000.0, rng=rng)[:n]
-    nz *= np.minimum(1.0, t / 0.05) * np.exp(-t / 0.28)
-    out += 0.35 * nz
-    out += 0.35 * triangle(110.0, dur, amp=1.0, decay_tau=0.3,
-                           slide_to=38.0)[:n]
-    return finalize_sfx(out, peak_db=-1.0)
+    out = 0.60 * soft_sine(174.61, dur, amp=1.0, attack=0.01,
+                           release=0.10, decay_tau=0.30,
+                           slide_to=43.65)[:n]
+    out += 0.15 * soft_sine(87.31, dur, amp=1.0, attack=0.02,
+                            release=0.10, decay_tau=0.35,
+                            slide_to=32.70)[:n]
+    out += 0.60 * warm_tone(261.63, dur, amp=1.0, attack=0.02,
+                            release=0.12, decay_tau=0.28,
+                            slide_to=87.31)[:n]
+    out += 0.25 * soft_sine(349.23, dur, amp=1.0, attack=0.02,
+                            release=0.12, decay_tau=0.26,
+                            slide_to=130.81)[:n]
+    nz = noise_burst(dur, amp=1.0, hp=150.0, lp=1500.0, rng=rng)[:n]
+    nz *= np.minimum(1.0, t / 0.08) * np.exp(-t / 0.26)
+    out += 0.20 * nz
+    out = warm_lp(out, 1600.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.05)
 
 
 def sfx_coin(rng):
+    # 金币：温暖金属感（A5/C6/F6 正弦短音 + 低 F3 轻底）
     dur = 0.2
     out = np.zeros(nsamp(dur))
-    for tt, f in ((0.0, 2093.0), (0.055, 3136.0)):
-        overlay(out, _blip(f, 0.1, duty=0.25, decay_tau=0.03), tt, 0.8)
-    return finalize_sfx(out, peak_db=-1.0)
+    for tt, f in ((0.0, 880.0), (0.055, 1046.5), (0.10, 1396.9)):
+        overlay(out, warm_tone(f, 0.11, amp=0.8, attack=0.002,
+                               release=0.02, decay_tau=0.035), tt, 0.7)
+    overlay(out, soft_sine(174.61, 0.06, amp=0.25, attack=0.003,
+                           release=0.02, decay_tau=0.030), 0.0, 0.35)
+    out = warm_lp(out, 5200.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.02)
 
 
 def sfx_buy(rng):
+    # 购买成功：F 大调琶音（F4/A4/C5/F5）+ 暖低音铺底
     dur = 0.4
     out = np.zeros(nsamp(dur))
-    for k, (deg, octv) in enumerate(((0, 5), (2, 5), (4, 5), (0, 6))):
-        f = penta(deg, octv)
-        overlay(out, _blip(f, 0.22, duty=0.25, decay_tau=0.10),
-                0.035 * k, 0.55)
-    for deg in (0, 2, 4):
-        overlay(out, pulse(penta(deg, 5), 0.38, duty=0.25, amp=1.0,
-                           decay_tau=0.16, attack=0.01), 0.0, 0.10)
-    return finalize_sfx(out, peak_db=-1.0)
+    for k, f in enumerate((349.23, 440.0, 523.25, 698.46)):
+        overlay(out, warm_tone(f, 0.25, amp=0.60, attack=0.004,
+                               release=0.05, decay_tau=0.12),
+                0.040 * k, 0.55)
+    overlay(out, warm_chord([174.61, 261.63], 0.38, amp=0.28,
+                            attack=0.01, release=0.06, decay_tau=0.20,
+                            detune=0.004), 0.0, 0.45)
+    out = warm_lp(out, 3200.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.03)
 
 
 def sfx_click(rng):
-    # 音效1：点击按钮 / 商店刷新，130~150ms 轻击
+    # 音效1：点击按钮 / 商店刷新，140ms 柔和轻击（F5/A4/C6 暖音）
     dur = 0.14
     out = np.zeros(nsamp(dur))
-    overlay(out, pulse(900.0, 0.07, duty=0.5, amp=1.0, attack=0.002,
-                       release=0.02, decay_tau=0.022), 0.0, 0.5)
-    overlay(out, pulse(1340.0, 0.05, duty=0.25, amp=1.0, attack=0.002,
-                       release=0.015, decay_tau=0.014), 0.012, 0.25)
-    overlay(out, noise_burst(0.012, amp=1.0, hp=2500.0, lp=10000.0,
-                             rng=rng), 0.0, 0.2)
-    return finalize_sfx(out, peak_db=-1.0, fade_in=0.001, fade_out=0.03)
+    overlay(out, warm_tone(698.46, 0.10, amp=1.0, attack=0.003,
+                           release=0.03, decay_tau=0.06), 0.0, 0.75)
+    overlay(out, warm_tone(440.0, 0.11, amp=0.55, attack=0.004,
+                           release=0.04, decay_tau=0.08), 0.0, 0.55)
+    overlay(out, warm_tone(1046.5, 0.06, amp=0.25, attack=0.002,
+                           release=0.02, decay_tau=0.03), 0.0, 0.45)
+    # 极轻的木质点击噪声（低通后不刺耳）
+    overlay(out, noise_burst(0.012, amp=1.0, hp=500.0, lp=1800.0,
+                             decay_tau=0.005, rng=rng), 0.0, 0.12)
+    out = warm_lp(out, 3000.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10,
+                        fade_in=0.002, fade_out=0.03)
 
 
 def sfx_success(rng):
-    # 音效3：道具 / 合成成功“嗡”，80~130ms 颤音方波和弦
+    # 音效3：道具 / 合成成功“嗡”，110ms 温暖和弦（F-A-C，轻微拍音）
     dur = 0.11
-    out = np.zeros(nsamp(dur))
-    for k, (deg, octv) in enumerate(((0, 5), (2, 5), (4, 6))):
-        overlay(out, pulse(penta(deg, octv), dur, duty=0.5, amp=1.0,
-                           attack=0.004, release=0.03, decay_tau=0.07,
-                           vib_hz=24.0, vib_cents=14.0), 0.0,
-                0.55 - 0.10 * k)
-    overlay(out, noise_burst(0.01, amp=1.0, hp=4000.0, lp=12000.0,
-                             decay_tau=0.004, rng=rng), 0.0, 0.15)
-    return finalize_sfx(out, peak_db=-1.0, fade_out=0.015)
+    out = warm_chord([349.23, 440.0, 523.25], dur, amp=0.95,
+                     attack=0.006, release=0.04, decay_tau=0.085,
+                     detune=0.005, vib_hz=11.0, vib_cents=6.0)
+    overlay(out, warm_tone(698.46, 0.10, amp=0.30, attack=0.005,
+                           release=0.03, decay_tau=0.07), 0.0, 0.35)
+    out = warm_lp(out, 2200.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.02)
 
 
 def sfx_synth_fail(rng):
-    # 音效4：合成失败“咔”（破碎），60~90ms
+    # 音效4：合成失败“咔”，80ms（A4→F3 柔和下滑 + 低通噪声）
     dur = 0.08
     out = np.zeros(nsamp(dur))
-    overlay(out, noise_burst(0.06, amp=1.0, hp=1500.0, lp=11000.0,
-                             decay_tau=0.014, rng=rng), 0.0, 0.8)
-    overlay(out, pulse(760.0, 0.07, duty=0.5, amp=1.0, attack=0.001,
-                       release=0.01, decay_tau=0.02, slide_to=220.0),
-            0.0, 0.55)
-    overlay(out, triangle(150.0, 0.08, amp=1.0, decay_tau=0.02,
-                          slide_to=70.0), 0.0, 0.30)
-    return finalize_sfx(out, peak_db=-1.0, bits=7, fade_out=0.01)
+    overlay(out, warm_tone(440.0, 0.07, amp=0.85, attack=0.002,
+                           release=0.02, decay_tau=0.035,
+                           slide_to=174.61), 0.0, 0.75)
+    overlay(out, soft_sine(87.31, 0.05, amp=0.40, attack=0.002,
+                           release=0.02, decay_tau=0.02), 0.0, 0.45)
+    overlay(out, noise_burst(0.05, amp=1.0, hp=150.0, lp=1600.0,
+                             decay_tau=0.012, rng=rng), 0.0, 0.35)
+    out = warm_lp(out, 2000.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.01)
 
 
 def sfx_door(rng):
-    # 音效7：进入关卡开门 2.6s：低频隆隆 + 石门摩擦 + 开启钟声
+    # 音效7：进入关卡开门 2.6s：低音轰隆 + 门轴暖滑音 + 开启钟声（F 调）
     dur = 2.6
     n = nsamp(dur)
     t = tline(n)
     out = np.zeros(n)
-    rumble = noise_burst(dur, amp=1.0, hp=60.0, lp=260.0, rng=rng)[:n]
-    rumble *= np.minimum(1.0, t / 0.25) * \
-        np.exp(-np.maximum(0.0, t - 0.6) / 0.9)
-    out += 0.45 * rumble
-    # 石门摩擦：带振幅起伏的中频噪声
-    creak = noise_burst(1.2, amp=1.0, hp=350.0, lp=2200.0, rng=rng)
-    tc = tline(len(creak))
-    creak *= (0.55 + 0.45 * np.sin(TAU * 11.0 * tc)) * \
-        np.minimum(1.0, tc / 0.15) * np.exp(-tc / 1.1)
-    overlay(out, creak, 0.35, 0.35)
-    # 门轴滑音
-    overlay(out, pulse(90.0, 1.3, duty=0.5, amp=1.0, attack=0.02,
-                       release=0.1, decay_tau=1.0, slide_to=240.0,
-                       vib_hz=6.0, vib_cents=20.0), 0.30, 0.25)
-    # 开启后的钟声（希望感）
-    for k, (deg, octv) in enumerate(((0, 5), (3, 5), (0, 6))):
-        overlay(out, pulse(penta(deg, octv), 1.4, duty=0.25, amp=1.0,
-                           attack=0.01, release=0.2, decay_tau=0.7,
-                           vib_hz=5.0, vib_cents=8.0),
-                1.35 + 0.05 * k, 0.20)
-    overlay(out, triangle(pitch("D3"), 1.0, amp=1.0, attack=0.01,
-                          release=0.2, decay_tau=0.5), 1.35, 0.18)
-    return finalize_sfx(out, peak_db=-1.0, fade_out=0.25)
+    # 低频隆隆（F2 + C3 正弦，缓慢起伏）
+    r1 = soft_sine(87.31, dur, amp=1.0, attack=0.30, release=0.20)
+    r1 *= np.exp(-np.maximum(0.0, t - 0.70) / 1.10)
+    out += 0.22 * r1
+    r2 = soft_sine(130.81, dur, amp=0.60, attack=0.35, release=0.20)
+    r2 *= np.exp(-np.maximum(0.0, t - 0.70) / 1.00)
+    out += 0.12 * r2
+    # 低通摩擦声
+    nz = noise_burst(1.8, amp=1.0, hp=80.0, lp=900.0, rng=rng)
+    tn = tline(len(nz))
+    nz *= np.minimum(1.0, tn / 0.30) * np.exp(-tn / 1.00)
+    overlay(out, nz, 0.20, 0.10)
+    # 门轴滑音 F3→C4（柔和、缓慢）
+    overlay(out, warm_tone(174.61, 1.40, amp=0.35, attack=0.05,
+                           release=0.25, slide_to=261.63,
+                           vib_hz=4.0, vib_cents=10.0), 0.25, 0.45)
+    # 开启后的暖和弦（F4/A4/C5）与钟声 F5/A5/C6
+    mark = 1.35
+    for k, f in enumerate((349.23, 440.0, 523.25)):
+        overlay(out, soft_sine(f, 1.2, amp=0.30 - 0.04 * k, attack=0.02,
+                               release=0.30, decay_tau=0.60,
+                               vib_hz=4.0, vib_cents=6.0),
+                mark, 0.20 + 0.03 * k)
+    for k, f in enumerate((698.46, 880.0, 1046.5)):
+        overlay(out, soft_sine(f, 1.5, amp=0.55 - 0.08 * k, attack=0.01,
+                               release=0.30, decay_tau=0.75,
+                               vib_hz=4.0, vib_cents=5.0),
+                mark + 0.05 * k, 0.42)
+    # 低音 F3 铺底
+    overlay(out, soft_sine(174.61, 1.1, amp=0.35, attack=0.02,
+                           release=0.25, decay_tau=0.60), mark, 0.16)
+    out = warm_lp(out, 2600.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.25)
 
 
 def sfx_guardian(rng):
+    # 守命者：低沉撞击 + 低通“命运低语”（F 调，暖而不刺耳；保留中频存在感）
     dur = 0.5
     n = nsamp(dur)
-    out = 0.75 * triangle(58.0, dur, amp=1.0, decay_tau=0.16,
-                          slide_to=40.0)[:n]
-    out += 0.30 * noise_burst(dur, amp=1.0, hp=300.0, lp=2500.0,
-                              decay_tau=0.18, rng=rng)[:n]
-    out += 0.30 * pulse(300.0, dur, duty=0.25, amp=1.0, decay_tau=0.3,
-                        slide_to=75.0)[:n]
-    return finalize_sfx(out, peak_db=-1.0)
+    out = 0.30 * soft_sine(87.31, dur, amp=1.0, attack=0.004,
+                           release=0.08, decay_tau=0.12,
+                           slide_to=55.0)[:n]
+    out += 0.35 * soft_sine(174.61, dur, amp=1.0, attack=0.005,
+                            release=0.08, decay_tau=0.10,
+                            slide_to=87.31)[:n]
+    whisper = noise_burst(dur, amp=1.0, hp=300.0, lp=1400.0, rng=rng)[:n]
+    tw = tline(n)
+    whisper *= (0.55 + 0.45 * np.sin(TAU * 6.0 * tw)) * \
+        np.minimum(1.0, tw / 0.06) * np.exp(-tw / 0.22)
+    out += 0.35 * whisper
+    overlay(out, warm_tone(220.0, 0.40, amp=0.60, attack=0.008,
+                           release=0.08, decay_tau=0.20, slide_to=130.81),
+            0.02, 0.50)
+    overlay(out, soft_sine(349.23, 0.30, amp=0.30, attack=0.01,
+                           release=0.08, decay_tau=0.15, slide_to=174.61),
+            0.04, 0.30)
+    out = warm_lp(out, 1800.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.03)
 
 
 def sfx_crack(rng):
+    # 裂痕：柔和玻璃碎裂（噪声低通至 2.6k，暖中频为主）
     dur = 0.4
     out = np.zeros(nsamp(dur))
-    events = [0.0, 0.025, 0.07, 0.12, 0.18, 0.26]
+    events = [0.0, 0.03, 0.075, 0.13, 0.19, 0.27]
     for i, tt in enumerate(events):
         ln = min(0.06, dur - tt)
         if ln <= 0:
             continue
-        overlay(out, noise_burst(ln, amp=1.0, hp=2500.0, lp=12000.0,
-                                 decay_tau=0.012, rng=rng), tt,
-                0.9 - 0.12 * i)
-    overlay(out, triangle(140.0, dur, amp=1.0, decay_tau=0.03,
-                          slide_to=70.0), 0.0, 0.35)
-    return finalize_sfx(out, peak_db=-1.0, bits=7)
+        overlay(out, noise_burst(ln, amp=1.0, hp=350.0, lp=2600.0,
+                                 decay_tau=0.010, rng=rng), tt,
+                0.85 - 0.11 * i)
+    overlay(out, soft_sine(87.31, 0.20, amp=0.50, attack=0.002,
+                           release=0.03, decay_tau=0.060), 0.0, 0.45)
+    overlay(out, warm_tone(174.61, 0.15, amp=0.32, attack=0.002,
+                           release=0.03, decay_tau=0.050,
+                           slide_to=87.31), 0.0, 0.35)
+    out = warm_lp(out, 3000.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.03)
 
 
 def sfx_win(rng):
+    # 胜利：F 大调上行号角 + 温暖终止和弦（1.5s，不刺耳）
     dur = 1.5
     out = np.zeros(nsamp(dur))
-    for k, (deg, octv) in enumerate(((0, 4), (2, 4), (3, 4), (4, 4),
-                                     (0, 5), (2, 5), (4, 5), (0, 6))):
-        overlay(out, _blip(penta(deg, octv), 0.22, duty=0.5,
-                           decay_tau=0.12), 0.055 * k, 0.42)
-    for k, (deg, octv) in enumerate(((0, 5), (2, 5), (4, 6))):
-        overlay(out, pulse(penta(deg, octv), 1.0, duty=0.25, amp=1.0,
-                           decay_tau=0.5, vib_hz=5.5, vib_cents=8.0),
-                0.45 + 0.05 * k, 0.20)
-    overlay(out, triangle(pitch("D3"), 1.2, amp=1.0, decay_tau=0.6),
-            0.0, 0.22)
-    for tt in (0.45, 0.7, 1.0):
-        overlay(out, noise_burst(0.12, amp=1.0, hp=6000.0, lp=15000.0,
-                                 decay_tau=0.03, rng=rng), tt, 0.07)
-    return finalize_sfx(out, peak_db=-1.0, fade_out=0.05)
+    for k, f in enumerate((349.23, 440.0, 523.25, 698.46, 880.0, 1046.5)):
+        overlay(out, warm_tone(f, 0.30, amp=0.55, attack=0.004,
+                               release=0.05, decay_tau=0.16,
+                               vib_hz=5.0, vib_cents=6.0), 0.065 * k, 0.42)
+    for k, f in enumerate((349.23, 440.0, 523.25, 698.46)):
+        overlay(out, warm_tone(f, 1.0, amp=0.30, attack=0.02,
+                               release=0.30, decay_tau=0.60,
+                               vib_hz=4.5, vib_cents=5.0),
+                0.55 + 0.03 * k, 0.26)
+    overlay(out, warm_chord([87.31, 174.61], 1.2, amp=0.22, attack=0.01,
+                            release=0.30, decay_tau=0.55), 0.0, 0.35)
+    out = warm_lp(out, 3600.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.06)
 
 
 def sfx_lose(rng):
+    # 失败：F 五声下行暖音（F4→D4→C4→A3→F3）+ 低 F2 铺底 1.5s
     dur = 1.5
     out = np.zeros(nsamp(dur))
-    seq = [(0.00, 0, 4), (0.22, 3, 3), (0.44, 2, 3), (0.66, 1, 3),
-           (0.88, 0, 3)]
-    for tt, deg, octv in seq:
-        f = penta(deg, octv)
-        overlay(out, pulse(f, 0.35, duty=0.25, amp=1.0, decay_tau=0.25,
-                           slide_to=f * 0.92), tt, 0.30)
-    overlay(out, triangle(pitch("D2"), 1.5, amp=1.0, decay_tau=0.8,
-                          slide_to=pitch("D1")), 0.0, 0.30)
-    overlay(out, noise_burst(1.1, amp=1.0, hp=180.0, lp=1200.0,
-                             decay_tau=0.5, rng=rng), 0.0, 0.15)
-    return finalize_sfx(out, peak_db=-1.0, fade_out=0.1)
+    for k, f in enumerate((349.23, 293.66, 261.63, 220.0, 174.61)):
+        overlay(out, warm_tone(f, 0.45, amp=0.55, attack=0.004,
+                               release=0.08, decay_tau=0.28,
+                               vib_hz=4.0, vib_cents=6.0),
+                0.16 * k, 0.34)
+    overlay(out, soft_sine(87.31, 1.5, amp=0.45, attack=0.02,
+                           release=0.30, decay_tau=0.80), 0.0, 0.38)
+    overlay(out, soft_sine(174.61, 1.2, amp=0.30, attack=0.03,
+                           release=0.30, decay_tau=0.70), 0.0, 0.22)
+    nz = noise_burst(1.1, amp=1.0, hp=120.0, lp=700.0, rng=rng)
+    tn = tline(len(nz))
+    nz *= np.minimum(1.0, tn / 0.25) * np.exp(-tn / 0.60)
+    overlay(out, nz, 0.0, 0.14)
+    out = warm_lp(out, 2200.0)
+    return finalize_sfx(out, peak_db=-1.0, bits=10, fade_out=0.10)
 
 
 SFX_SPECS = {

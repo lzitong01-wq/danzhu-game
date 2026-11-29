@@ -1,12 +1,4 @@
-﻿aapt2.exe : warn: resource com.godot.game:mipmap/themed_icon for config 'anydpi-v26' is a file reference to 'res/mipmap
--anydpi-v26/themed_icon.xml' but no such path exists.
-At G:\GoDot\？！珠珠！？\tools\build_apk.ps1:175 char:20
-+         $badging = & $aapt2 dump badging $verifyApk 2>&1
-+                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (warn: resource ...ch path exists.:String) [], RemoteException
-    + FullyQualifiedErrorId : NativeCommandError
- 
-package: name='com.fatezhuzhu.game' versionCode='1' versionName='1.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+﻿package: name='com.fatezhuzhu.game' versionCode='1' versionName='1.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
 install-location:'auto'
 minSdkVersion:'24'
 targetSdkVersion:'36'
@@ -28,6 +20,14 @@ application-label-el:'！？珠珠？！'
 application-label-en:'！？珠珠？！'
 application-label-en-AU:'！？珠珠？！'
 application-label-en-CA:'！？珠珠？！'
+aapt2.exe : warn: resource com.godot.game:mipmap/themed_icon for config 'anydpi-v26' is a file reference to 'res/mipmap
+-anydpi-v26/themed_icon.xml' but no such path exists.
+At G:\GoDot\？！珠珠！？\tools\build_apk.ps1:175 char:20
++         $badging = & $aapt2 dump badging $verifyApk 2>&1
++                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warn: resource ...ch path exists.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
 application-label-en-GB:'！？珠珠？！'
 application-label-en-IN:'！？珠珠？！'
 application-label-en-XC:'！？珠珠？！'

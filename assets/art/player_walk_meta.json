@@ -1,0 +1,9 @@
+{
+  "frames": 6,
+  "frame_size": [72, 222],
+  "suggested_fps": 10,
+  "footstep_frames": [0, 3],
+  "feet_contact": "frame 0 / 3: both feet planted (left/right alternating contact)",
+  "animation": "leg lift + small stride + body bob + torso sway; foot bottom aligned to frame bottom",
+  "note": "第 0/3 帧为左右脚落地接触帧，可触发脚步声/落地灰尘；播放建议按移动距离推进帧。当前 corridor 速度 430px/s 对 72px 精灵偏快，纯时间播放会有滑步，建议 gameplay 按距离推进或适当降速/放大。"
+}

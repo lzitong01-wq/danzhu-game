@@ -102,8 +102,10 @@ func _build_header() -> Control:
 	sub.alignment = BoxContainer.ALIGNMENT_CENTER
 	sub.add_child(UI.label("一局结束带出的弹珠与卡牌，勾选后带入下一局", 14,
 			FateConfig.COLOR_TEXT_DIM))
-	sub.add_child(UI.label("弹珠最多带入 3 颗 · 卡牌最多带入 2 张", 12,
-			FateConfig.COLOR_VIOLET))
+	sub.add_child(UI.label(
+			"弹珠最多带入 %d 颗 · 卡牌最多带入 %d 张" % [
+			FateConfig.META_MAX_SELECT_BALLS, FateConfig.META_MAX_SELECT_CARDS],
+			12, FateConfig.COLOR_VIOLET))
 	row.add_child(sub)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL

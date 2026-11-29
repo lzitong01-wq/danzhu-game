@@ -11,11 +11,11 @@ extends Node
 ##   assets/audio/sfx/sfx_*.wav（44.1kHz 单声道 16bit）
 
 const BGM_PATHS := {
-	"main": "res://assets/audio/bgm/bgm_main.ogg",
+	"main": "res://assets/audio/bgm/demo.mp3",
 	# 旧键保留并指向同一首，避免遗留调用/调试路径找不到资源。
-	"menu": "res://assets/audio/bgm/bgm_main.ogg",
-	"battle": "res://assets/audio/bgm/bgm_main.ogg",
-	"shop": "res://assets/audio/bgm/bgm_main.ogg",
+	"menu": "res://assets/audio/bgm/demo.mp3",
+	"battle": "res://assets/audio/bgm/demo.mp3",
+	"shop": "res://assets/audio/bgm/demo.mp3",
 	"victory": "res://assets/audio/bgm/bgm_victory.ogg",
 	"defeat": "res://assets/audio/bgm/bgm_defeat.ogg",
 }

@@ -20,7 +20,11 @@ var pegs: Array = []
 var slots: Array = []
 ## 绿色相邻连线：[[Vector2, Vector2], ...]
 var links: Array = []
+## v1.9：绿色连线组（每组为立柱索引数组，保证 2~3 组稳定出现）
+var _green_groups: Array = []
 var guardian = null
+## v1.10：固定种子 RNG（同一关布局/类型/绿线完全一致）
+var _rng := RandomNumberGenerator.new()
 
 var _stars: Array = []
 var _bg_texture: Texture2D = null
@@ -54,6 +58,8 @@ func clear_board() -> void:
 
 ## 生成整张台面（关卡规则从 GameState 读取）
 func build() -> void:
+	# 同一关固定种子：立柱位置/类型/绿线每次进入完全一致（新开一局也一致）
+	_rng.seed = 20261109 + int(GameState.level) * 7919
 	clear_board()
 	_build_walls()
 	_build_gate()
@@ -71,21 +77,14 @@ func _build_walls() -> void:
 	_add_box_shape(walls, Vector2(632.0, 408.0), Vector2(16.0, 592.0))
 	# 顶墙（内表面 y=112，覆盖到轨道右侧）
 	_add_box_shape(walls, Vector2(962.0, 104.0), Vector2(644.0, 16.0))
-	# 右侧轨道左墙（内表面 x=1216，y 250..704；y<250 是进入台面的缺口）
-	_add_box_shape(walls, Vector2(1210.0, 477.0), Vector2(12.0, 454.0))
+	# 右侧轨道左墙（内表面 x=1216，y 360..704；y<360 是进入台面的缺口）
+	# v1.10：缺口再提高到 360，平抛入口 y≈330 位于左墙上方，避免立刻撞墙
+	_add_box_shape(walls, Vector2(1210.0, 532.0), Vector2(12.0, 344.0))
 	# 右侧轨道右墙（内表面 x=1272，y 196..704）
 	_add_box_shape(walls, Vector2(1278.0, 450.0), Vector2(12.0, 508.0))
 	# 轨道底部弹簧挡板（内表面 y=704）：回落的球会被弹起而不是掉出屏幕
 	_add_box_shape(walls, Vector2(1244.0, 710.0), Vector2(56.0, 12.0))
-	# 顶部导流斜面：旋转矩形，A(1216,140) → B(1272,196)
-	var deflector := StaticBody2D.new()
-	deflector.name = "Deflector"
-	deflector.collision_layer = 1
-	deflector.collision_mask = 1
-	deflector.position = (FateConfig.DEFLECTOR_A + FateConfig.DEFLECTOR_B) * 0.5
-	deflector.rotation = deg_to_rad(45.0)
-	_add_box_shape(deflector, Vector2.ZERO, Vector2(96.0, 14.0))
-	add_child(deflector)
+	# v1.10：圆弧仅作外观装饰（无碰撞），避免上行球被弹回轨道
 	add_child(walls)
 	_build_slot_dividers()
 
@@ -98,9 +97,10 @@ func _build_gate() -> void:
 	var rect := FateConfig.GATE_RECT
 	_gate_shape = CollisionShape2D.new()
 	var shape := RectangleShape2D.new()
-	shape.size = rect.size
+	# v1.10：闸门加高到 y140..370，关闭后封住“缺口→轨道”回弹路径
+	shape.size = Vector2(rect.size.x, 230.0)
 	_gate_shape.shape = shape
-	_gate_shape.position = rect.position + rect.size * 0.5
+	_gate_shape.position = Vector2(rect.position.x + rect.size.x * 0.5, rect.position.y + 115.0)
 	_gate_shape.disabled = true
 	_gate_body.add_child(_gate_shape)
 	add_child(_gate_body)
@@ -146,112 +146,141 @@ func _slot_boundaries() -> Array:
 func _build_pegs() -> void:
 	var area := FateConfig.PEG_AREA
 	var cell := Vector2(area.size.x / float(FateConfig.PEG_COLS), area.size.y / float(FateConfig.PEG_ROWS))
+	var positions: Array = []
 	var types: Array = []
+	# v1.12：每行使用不同偏移（0~0.35 格，按关卡种子确定性洗牌），形成岔开排布；
+	# 避免任何两行同列对齐，尤其最右列不竖直对齐。
+	var row_offsets: Array = [0.0, 0.035, 0.07, 0.105, 0.14, 0.175, 0.21]
+	_shuffle(row_offsets)
 	for row in FateConfig.PEG_ROWS:
-		# 奇数行整体横移半个列距 → 六列七行错落排布
-		var offset_x := cell.x * FateConfig.PEG_ROW_OFFSET_RATIO if row % 2 == 1 else 0.0
+		var offset_x := cell.x * float(row_offsets[row])
 		for col in FateConfig.PEG_COLS:
 			var pos := Vector2(
 				area.position.x + (float(col) + 0.5) * cell.x + offset_x,
 				area.position.y + (float(row) + 0.5) * cell.y)
-			pos += Vector2(randf_range(-FateConfig.PEG_JITTER, FateConfig.PEG_JITTER),
-				randf_range(-FateConfig.PEG_JITTER, FateConfig.PEG_JITTER))
-			# 右侧安全通道：立柱中心必须 ≤ RAIL_LEFT - PEG_RIGHT_GAP，
-			# 再扣掉轨道墙厚度与柱半径，保证最右柱与墙之间至少留出 PEG_RIGHT_GAP 的空隙（球可正常下落）
+			# 最右列不加抖动，保证各行最右柱 x 严格错开、不竖直对齐
+			if col != FateConfig.PEG_COLS - 1:
+				pos += Vector2(_rng.randf_range(-FateConfig.PEG_JITTER, FateConfig.PEG_JITTER),
+					_rng.randf_range(-FateConfig.PEG_JITTER, FateConfig.PEG_JITTER))
 			var max_x := FateConfig.RAIL_LEFT - 12.0 - FateConfig.PEG_RIGHT_GAP - FateConfig.PEG_RADIUS
 			pos.x = clampf(pos.x, area.position.x + FateConfig.PEG_RADIUS, max_x)
-			var peg_type := _roll_peg_type()
-			types.append(peg_type)
-			var peg = PEG_SCRIPT.new()
-			peg.peg_type = peg_type
-			peg.position = pos
-			add_child(peg)
-			pegs.append(peg)
-	_build_green_links(types)
+			positions.append(pos)
+			types.append(_roll_peg_type())
+	# v1.9：先保证 2~3 组绿线（绿柱不足时把相邻普通柱改绿），再实例化立柱
+	_ensure_green_groups(types)
+	for i in positions.size():
+		var peg = PEG_SCRIPT.new()
+		peg.peg_type = int(types[i])
+		peg.position = positions[i]
+		add_child(peg)
+		pegs.append(peg)
+	_build_links_from_groups(positions)
 
-## 绿色连线 v1.4：只允许横/竖相邻，每颗绿柱最多 2 条；
-## 先生成「连线组」（2~4 颗成行/成列），组与组之间不重叠，避免蛛网状乱连。
-func _build_green_links(types: Array) -> void:
-	links.clear()
-	var green_set := {}
-	for row in FateConfig.PEG_ROWS:
-		for col in FateConfig.PEG_COLS:
-			var idx: int = row * FateConfig.PEG_COLS + col
-			if int(types[idx]) == FateConfig.PEG_TYPE_GREEN:
-				green_set[idx] = true
-	if green_set.is_empty():
-		return
-	var available: Array = green_set.keys()
-	var degrees := {}
-	var target_groups := randi_range(2, 3)
-	var groups_made := 0
+## 使用本地固定种子 RNG 的洗牌
+func _shuffle(arr: Array) -> void:
+	for i in range(arr.size() - 1, 0, -1):
+		var j := _rng.randi() % (i + 1)
+		var tmp = arr[i]
+		arr[i] = arr[j]
+		arr[j] = tmp
+
+## v1.9：稳定生成 2~3 组横/竖连线（每组 2~4 颗），不足时把普通柱改绿；每柱 ≤2 条。
+func _ensure_green_groups(types: Array) -> void:
+	_green_groups.clear()
+	var rows := FateConfig.PEG_ROWS
+	var cols := FateConfig.PEG_COLS
+	var used := {}
+	var target := _rng.randi_range(2, 3)
 	var attempts := 0
-	while groups_made < target_groups and attempts < 40 and not available.is_empty():
+	while _green_groups.size() < target and attempts < 90:
 		attempts += 1
-		var start: int = int(available[randi() % available.size()])
-		var dirs: Array = [Vector2i(1, 0), Vector2i(0, 1)]
-		dirs.shuffle()
-		var made_group := false
-		for dir in dirs:
-			var run: Array = [start]
-			var cur := start
-			var max_len := randi_range(2, 4)
-			while run.size() < max_len:
-				var row: int = cur / FateConfig.PEG_COLS
-				var col: int = cur % FateConfig.PEG_COLS
-				var nr: int = row + (dir as Vector2i).y
-				var nc: int = col + (dir as Vector2i).x
-				if nr < 0 or nr >= FateConfig.PEG_ROWS or nc < 0 or nc >= FateConfig.PEG_COLS:
-					break
-				var nidx: int = nr * FateConfig.PEG_COLS + nc
-				if not green_set.has(nidx) or not available.has(nidx):
-					break
-				run.append(nidx)
-				cur = nidx
-			if run.size() < 2:
-				continue
-			# 每颗柱最多 2 条连线
-			var ok := true
-			for i in run.size() - 1:
-				if int(degrees.get(run[i], 0)) >= FateConfig.GREEN_LINK_MAX_PER_PEG:
-					ok = false
-					break
-				if int(degrees.get(run[i + 1], 0)) >= FateConfig.GREEN_LINK_MAX_PER_PEG:
-					ok = false
-					break
-			if not ok:
-				continue
-			for i in run.size() - 1:
-				var a: int = int(run[i])
-				var b: int = int(run[i + 1])
-				var pa: Vector2 = pegs[a].position
-				var pb: Vector2 = pegs[b].position
-				links.append([pa, pb])
-				_add_link_segment(pa, pb)
-				degrees[a] = int(degrees.get(a, 0)) + 1
-				degrees[b] = int(degrees.get(b, 0)) + 1
+		var start := _rng.randi() % (rows * cols)
+		if used.has(start):
+			continue
+		var st := int(types[start])
+		if st != FateConfig.PEG_TYPE_GREEN and st != FateConfig.PEG_TYPE_NORMAL:
+			continue
+		var run := _grow_green_run(start, types, used)
+		if run.size() >= 2:
 			for idx in run:
-				available.erase(idx)
-			groups_made += 1
-			made_group = true
-			break
-		if not made_group:
-			available.erase(start)
+				types[idx] = FateConfig.PEG_TYPE_GREEN
+				used[idx] = true
+			_green_groups.append(run)
+	# 兜底：全网格扫描，确保至少 2 组（尽量不重柱）
+	if _green_groups.size() < 2:
+		for row in rows:
+			for col in cols:
+				if _green_groups.size() >= 2:
+					break
+				var start := row * cols + col
+				if used.has(start):
+					continue
+				var st := int(types[start])
+				if st != FateConfig.PEG_TYPE_GREEN and st != FateConfig.PEG_TYPE_NORMAL:
+					continue
+				var run := _grow_green_run(start, types, used)
+				if run.size() >= 2:
+					for idx in run:
+						types[idx] = FateConfig.PEG_TYPE_GREEN
+						used[idx] = true
+					_green_groups.append(run)
 
-## 绿色连线：StaticBody2D + SegmentShape2D，弹珠撞线会被再次反弹
-func _add_link_segment(a: Vector2, b: Vector2) -> void:
+## 从起点沿横/竖方向扩展一组 2~4 颗（只允许绿柱或普通柱，普通柱将补成绿柱）
+func _grow_green_run(start: int, types: Array, used: Dictionary) -> Array:
+	var rows := FateConfig.PEG_ROWS
+	var cols := FateConfig.PEG_COLS
+	var dirs: Array = [Vector2i(1, 0), Vector2i(0, 1)]
+	_shuffle(dirs)
+	for dir in dirs:
+		var want := _rng.randi_range(2, 4)
+		var run: Array = [start]
+		var cur := start
+		while run.size() < want:
+			var row: int = cur / cols
+			var col: int = cur % cols
+			var nr: int = row + (dir as Vector2i).y
+			var nc: int = col + (dir as Vector2i).x
+			if nr < 0 or nr >= rows or nc < 0 or nc >= cols:
+				break
+			var nidx := nr * cols + nc
+			if used.has(nidx):
+				break
+			var nt := int(types[nidx])
+			if nt != FateConfig.PEG_TYPE_GREEN and nt != FateConfig.PEG_TYPE_NORMAL:
+				break
+			run.append(nidx)
+			cur = nidx
+		if run.size() >= 2:
+			return run
+	return []
+
+## 由连线组生成碰撞体与绘制数据
+func _build_links_from_groups(positions: Array) -> void:
+	links.clear()
+	for run in _green_groups:
+		for i in run.size() - 1:
+			var a: int = int(run[i])
+			var b: int = int(run[i + 1])
+			var pa: Vector2 = positions[a]
+			var pb: Vector2 = positions[b]
+			links.append([pa, pb])
+			_add_link_capsule(pa, pb)
+
+## 绿色连线碰撞：沿线段的胶囊体（厚度 10px，避免高速球穿透）
+func _add_link_capsule(a: Vector2, b: Vector2) -> void:
 	var body := StaticBody2D.new()
-	body.name = "GreenLink"
+	body.name = "GreenLink_%d" % get_child_count()
 	body.collision_layer = 1
 	body.collision_mask = 1
+	body.position = (a + b) * 0.5
+	body.rotation = (b - a).angle()
 	var collision := CollisionShape2D.new()
-	var segment := SegmentShape2D.new()
-	segment.a = a
-	segment.b = b
-	collision.shape = segment
+	var capsule := CapsuleShape2D.new()
+	capsule.radius = 5.0
+	capsule.height = maxf(a.distance_to(b), capsule.radius * 2.0 + 2.0)
+	collision.shape = capsule
 	body.add_child(collision)
 	add_child(body)
-
 ## 权重抽取立柱类型；支持裂隙侵蚀（绿柱权重+20）与命源再现（删普通/黑柱）
 func _roll_peg_type() -> int:
 	var weights: Array = []
@@ -273,7 +302,7 @@ func _roll_peg_type() -> int:
 		total += int(weights[i])
 	if total <= 0:
 		return FateConfig.PEG_TYPE_YELLOW
-	var roll := randi() % total
+	var roll := _rng.randi() % total
 	var acc := 0
 	for i in allowed:
 		acc += int(weights[i])
@@ -398,13 +427,12 @@ func _draw() -> void:
 	PX.stair_line(self, Vector2(FateConfig.RAIL_LEFT, FateConfig.RAIL_BOTTOM), Vector2(FateConfig.RAIL_RIGHT, FateConfig.RAIL_BOTTOM), Color(0.55, 0.45, 0.85, 0.55), 4.0)
 	# 弹簧区域装饰（像素环）
 	PX.ring(self, FateConfig.LAUNCH_POS, 32.0, Color(0.55, 0.45, 0.85, 0.28), 1)
-	# 顶部导流斜面（像素粗线）
-	var a := FateConfig.DEFLECTOR_A
-	var b := FateConfig.DEFLECTOR_B
-	PX.stair_line(self, a, b, Color(0.43, 0.88, 0.69, 0.20), 12.0)
-	PX.stair_line(self, a, b, Color(0.43, 0.88, 0.69, 0.85), 4.0)
+	# v1.9 顶部圆弧导流（像素阶梯弧，与碰撞一致）
+	var arc_center := Vector2(FateConfig.RAIL_LEFT, FateConfig.RAIL_TOP + 56.0)
+	PX.band(self, arc_center, 54.0, -PI * 0.5, 0.0, Color(0.43, 0.88, 0.69, 0.22), 2, 10)
+	PX.band(self, arc_center, 54.0, -PI * 0.5, 0.0, Color(0.43, 0.88, 0.69, 0.9), 4, 10)
 	# ⑥ Gate：关闭时画金色像素虚线框
-	var gate := FateConfig.GATE_RECT
+	var gate := Rect2(FateConfig.GATE_RECT.position, Vector2(FateConfig.GATE_RECT.size.x, 230.0))
 	if _gate_closed:
 		var dash_y := gate.position.y
 		while dash_y < gate.end.y:
@@ -418,12 +446,12 @@ func _draw() -> void:
 	# 台面左墙 / 顶墙描边
 	PX.stair_line(self, Vector2(FateConfig.BOARD_LEFT, FateConfig.BOARD_TOP), Vector2(FateConfig.BOARD_LEFT, FateConfig.RAIL_BOTTOM), Color(0.42, 0.34, 0.66, 0.7), 4.0)
 	PX.stair_line(self, Vector2(FateConfig.BOARD_LEFT, FateConfig.BOARD_TOP), Vector2(FateConfig.RAIL_RIGHT, FateConfig.BOARD_TOP), Color(0.42, 0.34, 0.66, 0.7), 4.0)
-	# 绿色立柱辉光连线（像素粗线）
+	# 绿色立柱辉光连线（绘制宽度与胶囊碰撞厚度 10px 一致）
 	for pair in links:
 		var pa: Vector2 = pair[0]
 		var pb: Vector2 = pair[1]
-		PX.stair_line(self, pa, pb, Color(0.43, 0.88, 0.69, 0.16), 8.0)
-		PX.stair_line(self, pa, pb, Color(0.43, 0.88, 0.69, 0.55), 4.0)
+		PX.stair_line(self, pa, pb, Color(0.43, 0.88, 0.69, 0.16), 4.0)
+		PX.stair_line(self, pa, pb, Color(0.43, 0.88, 0.69, 0.75), 2.0)
 	# 槽位分界
 	for x in _slot_boundaries():
 		PX.stair_line(self, Vector2(x, FateConfig.SLOT_TOP), Vector2(x, FateConfig.SLOT_TOP + 84.0), Color(0.42, 0.34, 0.66, 0.7), 4.0)

@@ -289,7 +289,8 @@ func _build_info_tab() -> void:
 
 func _build_balls_tab() -> void:
 	_content_root.add_child(UI.label("三种琉璃珠", 22, FateConfig.COLOR_GOLD))
-	_content_root.add_child(UI.label("勾选后带入下一局（弹珠合计最多 3 颗）",
+	_content_root.add_child(UI.label(
+			"勾选后带入下一局（弹珠合计最多 %d 颗）" % FateConfig.META_MAX_SELECT_BALLS,
 			11, FateConfig.COLOR_TEXT_DIM))
 	_content_root.add_child(_make_divider())
 	if _gs == null:

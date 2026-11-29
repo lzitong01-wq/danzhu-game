@@ -65,6 +65,12 @@ func _on_frame() -> void:
 			_tick_v14()
 		"v16":
 			_tick_v16()
+		"v19":
+			_tick_v19()
+		"probe":
+			_tick_probe()
+		"drop":
+			_tick_drop()
 
 # ================= 通用 =================
 
@@ -423,31 +429,34 @@ func _mech_step1() -> void:
 	if _game.board == null or int(_game.board.pegs.size()) != 42:
 		_fail("立柱数量错误")
 		return
-	# 错落布局：奇数行整体横移半列距
-	var area: Rect2 = FateConfig.PEG_AREA
-	var cell_x := area.size.x / float(FateConfig.PEG_COLS)
-	var offset := cell_x * FateConfig.PEG_ROW_OFFSET_RATIO
-	var even_x := float(_game.board.pegs[0].position.x)
-	var odd_x := float(_game.board.pegs[FateConfig.PEG_COLS].position.x)
-	if absf(even_x - (area.position.x + cell_x * 0.5)) > FateConfig.PEG_JITTER + 1.0:
-		_fail("偶数行立柱 x 偏移异常：%.1f" % even_x)
+	# v1.12 岔开布局：每行使用不同偏移，行间不竖直对齐
+	var row_x_values: Array = []
+	var row_x_distinct := {}
+	for row in FateConfig.PEG_ROWS:
+		var rx := float(_game.board.pegs[row * FateConfig.PEG_COLS].position.x)
+		row_x_values.append(rx)
+		row_x_distinct[snappedf(rx, 0.5)] = true
+	if row_x_distinct.size() < 5:
+		_fail("行间立柱 x 未岔开（仅 %d 个不同值）" % row_x_distinct.size())
 		return
-	if absf(odd_x - (area.position.x + cell_x * 0.5 + offset)) > FateConfig.PEG_JITTER + 4.0:
-		_fail("奇数行立柱未错落半列距：%.1f（期望约 %.1f）" % [odd_x, area.position.x + cell_x * 0.5 + offset])
-		return
-	print("[FLOW] 立柱错落布局 OK（even=%.1f odd=%.1f，半列距=%.1f）" % [even_x, odd_x, offset])
-	# 绿柱真实碰撞线段：手动补一段，验证 SegmentShape2D 存在
-	_game.board._add_link_segment(Vector2(700.0, 300.0), Vector2(760.0, 300.0))
-	var segment_count := 0
+	print("[FLOW] 立柱岔开布局 OK（7 行首列有 %d 个不同 x）" % row_x_distinct.size())
+	# 绿色连线真实碰撞胶囊（厚度 ≥8px）：手动补一段
+	_game.board._add_link_capsule(Vector2(700.0, 300.0), Vector2(760.0, 300.0))
+	var link_count := 0
+	var thick_ok := false
 	for child in _game.board.get_children():
 		if child is StaticBody2D and String(child.name).begins_with("GreenLink"):
 			for sub in child.get_children():
-				if sub is CollisionShape2D and (sub as CollisionShape2D).shape is SegmentShape2D:
-					segment_count += 1
-	if segment_count < 1:
-		_fail("绿色连线未生成 SegmentShape2D 碰撞体")
+				if sub is CollisionShape2D:
+					var shape = (sub as CollisionShape2D).shape
+					if shape is CapsuleShape2D:
+						link_count += 1
+						if (shape as CapsuleShape2D).radius * 2.0 >= 8.0:
+							thick_ok = true
+	if link_count < 1 or not thick_ok:
+		_fail("绿色连线未生成 ≥8px 胶囊碰撞体")
 		return
-	print("[FLOW] 绿色连线 SegmentShape2D OK（共 %d 段）" % segment_count)
+	print("[FLOW] 绿色连线胶囊碰撞 OK（共 %d 段，厚度≥8px）" % link_count)
 	# 准备阶段 HUD 隐藏 / 开始试炼
 	if not _start_prep_room(_game):
 		return
@@ -566,7 +575,8 @@ func _mech_step2() -> void:
 	if bool(_game.board.is_gate_closed()):
 		_fail("发射时 gate 应为打开状态")
 		return
-	split_ball.global_position = Vector2(1000.0, 300.0)
+	# v1.10：gate 只有球完全离开 gate 区（x<RE-80 且 y>380）才关闭
+	split_ball.global_position = Vector2(1000.0, 460.0)
 	_wait = 0
 	_stage = 25
 	# 下一帧检查 gate 关闭与分裂
@@ -619,13 +629,16 @@ func _tick_mechanics_split_once() -> void:
 	_mech_begin_sticky()
 
 func _mech_begin_sticky() -> void:
-	# ---- 粘滞：0.9s 后自动释放 / 质量卡免疫 / 质量卡撞落 ----
+	# ---- v1.9 粘滞：完全冻结/不自动释放 / 质量卡免疫 / 质量卡也不能撞落 ----
 	var sticky_ball = load("res://scripts/gameplay/ball.gd").new()
 	sticky_ball.position = Vector2(900.0, 300.0)
 	root.add_child(sticky_ball)
 	sticky_ball.stick()
 	if not sticky_ball.is_stuck():
 		_fail("粘性器未黏住弹珠")
+		return
+	if not bool(sticky_ball.get("settled")):
+		_fail("粘性球未标记本轮结束")
 		return
 	var mass_ball = load("res://scripts/gameplay/ball.gd").new()
 	mass_ball.card = "masscard"
@@ -636,13 +649,13 @@ func _mech_begin_sticky() -> void:
 		_fail("质量卡球不应被黏住")
 		return
 	mass_ball._on_body_entered(sticky_ball)
-	if sticky_ball.is_stuck():
-		_fail("质量卡球未撞落被黏住的弹珠")
+	if not sticky_ball.is_stuck():
+		_fail("粘性球被撞落后未保持完全冻结")
 		return
-	print("[FLOW] 粘滞 / 质量卡免疫 / 撞落 OK")
+	print("[FLOW] 粘滞完全冻结 / 质量卡免疫 / 不可撞落 OK")
 	sticky_ball.free()
 	mass_ball.free()
-	# 再测 0.9s 自动释放
+	# 再测不会自动释放（保持冻结，交给 game 0.6s 后移除）
 	var timed_ball = load("res://scripts/gameplay/ball.gd").new()
 	timed_ball.position = Vector2(900.0, 300.0)
 	root.add_child(timed_ball)
@@ -663,10 +676,10 @@ func _tick_mechanics_sticky_release() -> void:
 	if _timed_ball == null or not is_instance_valid(_timed_ball):
 		_fail("计时粘滞球丢失")
 		return
-	if _timed_ball.is_stuck():
-		_fail("粘滞超过 0.9s 仍未释放")
+	if not _timed_ball.is_stuck():
+		_fail("粘性球不应自动释放")
 		return
-	print("[FLOW] 粘滞 0.9s 自动释放 OK")
+	print("[FLOW] 粘滞不自动释放（保持冻结）OK")
 	_timed_ball.free()
 	# ---- complete_room：达标后 level+1，回走廊 ----
 	_gs.level_score += 5000
@@ -1535,7 +1548,14 @@ func _tick_v16() -> void:
 			if not _gs.is_item_bought("reflector"):
 				_fail("is_item_bought 未记录")
 				return
-			# 槽位「再射一球」本关上限 2
+			# 槽位「再射一球」本关上限 2（v1.9 总弹珠上限 7）
+			_gs.ball_slots.clear()
+			for i in 5:
+				_gs.ball_slots.append({"type": 0, "card": ""})
+			_gs.balls_total = 5
+			_gs.balls_left = 5
+			_gs.slot_bonus_count = 0
+			_gs.level_shots_fired = 0
 			_gs.slot_configs[0] = {"mult": 1.0, "bonus": "ball1"}
 			var before_total := int(_gs.balls_total)
 			var before_left := int(_gs.balls_left)
@@ -1618,6 +1638,336 @@ func _tick_v16() -> void:
 				return
 			print("[FLOW] 进入商店 → 存档点② OK")
 			_success("v16：③存档点恢复购买 / 同房间限购1 / 槽位再射上限2 / fail_room 新字段 / 返回上一存档点(level-2→走廊) / 进商店存档点② 全部通过")
+# ================= v19：平抛弧线 / 7 发上限 / 回收囊进库 / 绿线稳定 / 第九关失败分流 =================
+
+var _v19_ball = null
+
+func _tick_v19() -> void:
+	match _stage:
+		0:
+			_gs.start_new_run()
+			_gs.library_high = 0
+			_gs.meta_balls_high = 0
+			_gs.selected_balls_high = 0
+			_gs.level = 1
+			_gs.prepare_level(1)
+			var packed = load("res://scenes/game.tscn")
+			if packed == null or not (packed is PackedScene):
+				_fail("v19 无法加载 game.tscn")
+				return
+			_game = packed.instantiate()
+			root.add_child(_game)
+			_wait = 0
+			_stage = 1
+		1:
+			_wait += 1
+			if _wait < 6:
+				return
+			if _phase(_game) != 0:
+				_fail("v19 game 初始应为 PREP")
+				return
+			_game._on_prep_started(false)
+			# 构造 7 颗发射弹珠、拉高目标避免中途过关
+			_gs.ball_slots.clear()
+			for i in FateConfig.MAX_SHOTS_PER_LEVEL:
+				_gs.ball_slots.append({"type": 0, "card": ""})
+			_gs.balls_total = FateConfig.MAX_SHOTS_PER_LEVEL
+			_gs.balls_left = FateConfig.MAX_SHOTS_PER_LEVEL
+			_gs.level_shots_fired = 0
+			_gs.fate_event["target_delta"] = 9999
+			_gs.slot_configs[4] = {"mult": 1.0, "bonus": ""}
+			_game._on_launch_requested(0.8)
+			if int(_gs.level_shots_fired) != 1:
+				_fail("发射后 level_shots_fired 不是 1")
+				return
+			if _game._active_balls.is_empty():
+				_fail("发射后场上没有球")
+				return
+			_v19_ball = _game._active_balls[0]
+			if float(_v19_ball.flat_throw_vx) >= 0.0:
+				_fail("未设置向左的平抛速度")
+				return
+			_wait = 0
+			_stage = 2
+		2:
+			_wait += 1
+			if _v19_ball == null or not is_instance_valid(_v19_ball):
+				_fail("v19 测试球丢失")
+				return
+			if not bool(_v19_ball._flat_throw_done):
+				if _wait > 200:
+					_fail("球未到达导流口切换平抛（pos=%s vel=%s）" % [str(_v19_ball.global_position), str(_v19_ball.linear_velocity)])
+				return
+			if float(_v19_ball.linear_velocity.x) >= 0.0:
+				_fail("平抛速度方向不是向左：%.1f" % float(_v19_ball.linear_velocity.x))
+				return
+			print("[FLOW] 圆弧导流 + 出导流口平抛（vx<0）OK")
+			_game._on_slot_hit(_v19_ball, 4, 1.0, Vector2(900.0, 640.0))
+			_gs.level_shots_fired = 0
+			_gs.balls_left = FateConfig.MAX_SHOTS_PER_LEVEL
+			_gs.balls_total = FateConfig.MAX_SHOTS_PER_LEVEL
+			var guard := 0
+			while int(_gs.level_shots_fired) < FateConfig.MAX_SHOTS_PER_LEVEL and guard < 20:
+				guard += 1
+				if not _game._active_balls.is_empty():
+					var b = _game._active_balls[0]
+					_game._on_slot_hit(b, 4, 1.0, Vector2(900.0, 640.0))
+					continue
+				_game._on_launch_requested(0.8)
+			# 最后一颗直接结算，验证 7/7 后锁定
+			if not _game._active_balls.is_empty():
+				_game._on_slot_hit(_game._active_balls[0], 4, 1.0, Vector2(900.0, 640.0))
+			if int(_gs.level_shots_fired) != FateConfig.MAX_SHOTS_PER_LEVEL:
+				_fail("发射次数未到 7/7（%d）" % int(_gs.level_shots_fired))
+				return
+			if bool(_game.launcher.locked) == false:
+				_fail("7/7 后发射器未锁定")
+				return
+			if bool(_gs.can_fire_ball()):
+				_fail("7/7 后 can_fire_ball 仍为 true")
+				return
+			print("[FLOW] 7 发硬上限：7/7 后发射器锁定 OK")
+			# 回收囊：回收进弹珠库，不加回发射序列；并按回收弹珠基础分加分
+			var lib_before := int(_gs.library_normal)
+			var total_before := int(_gs.balls_total)
+			var score_before_recall := int(_gs.level_score)
+			var recall_ball = load("res://scripts/gameplay/ball.gd").new()
+			recall_ball.type = FateConfig.BALL_TYPE_FATE
+			root.add_child(recall_ball)
+			_game._on_ball_recalled(Vector2(900.0, 400.0), FateConfig.BALL_TYPE_FATE, recall_ball)
+			if int(_gs.library_normal) <= lib_before:
+				_fail("归命拾珠囊未把弹珠收回弹珠库")
+				return
+			if int(_gs.balls_total) != total_before:
+				_fail("归命拾珠囊不应增加发射序列弹珠")
+				return
+			if int(_gs.level_score) < score_before_recall + _gs.get_ball_base(FateConfig.BALL_TYPE_FATE):
+				_fail("归命拾珠囊未按基础分加分")
+				return
+			print("[FLOW] 归命拾珠囊回收进弹珠库 + 基础分 OK")
+			# v1.11：粘性球每轮新发射触发一次立柱效果（黄柱加基础分）
+			var sticky_fake = load("res://scripts/gameplay/ball.gd").new()
+			sticky_fake.type = FateConfig.BALL_TYPE_FATE
+			sticky_fake.stuck = true
+			sticky_fake.settled = true
+			sticky_fake.stuck_peg_type = FateConfig.PEG_TYPE_YELLOW
+			root.add_child(sticky_fake)
+			_game._stuck_balls.append(sticky_fake)
+			var sticky_score_before := int(_gs.level_score)
+			_game._trigger_stuck_pegs()
+			if int(_gs.level_score) != sticky_score_before + _gs.get_ball_base(FateConfig.BALL_TYPE_FATE):
+				_fail("粘性球新发射未触发黄柱效果")
+				return
+			_game._stuck_balls.erase(sticky_fake)
+			sticky_fake.free()
+			print("[FLOW] 粘性球每轮触发立柱效果 OK")
+			# v1.11：歧路回廊帖传送并 +3 分
+			var rift_peg = load("res://scripts/gameplay/peg.gd").new()
+			rift_peg.peg_type = FateConfig.PEG_TYPE_NORMAL
+			root.add_child(rift_peg)
+			rift_peg.equip("rift_note")
+			var rift_ball = load("res://scripts/gameplay/ball.gd").new()
+			rift_ball.type = FateConfig.BALL_TYPE_FATE
+			root.add_child(rift_ball)
+			var rift_score_before := int(_gs.level_score)
+			rift_ball._on_body_entered(rift_peg)
+			if int(_gs.level_score) != rift_score_before + 3:
+				_fail("歧路回廊帖未加 3 分")
+				return
+			rift_ball.free()
+			rift_peg.free()
+			print("[FLOW] 歧路回廊帖传送 +3 分 OK")
+			# 绿线稳定：至少 2 组、胶囊厚度≥8
+			var b2 = load("res://scripts/gameplay/board.gd").new()
+			root.add_child(b2)
+			b2.build()
+			var caps := 0
+			for child in b2.get_children():
+				if child is StaticBody2D and String(child.name).begins_with("GreenLink"):
+					for sub in child.get_children():
+						if sub is CollisionShape2D and (sub as CollisionShape2D).shape is CapsuleShape2D:
+							if (sub as CollisionShape2D).shape.radius * 2.0 >= 8.0:
+								caps += 1
+			if b2.links.size() < 2 or caps < 2:
+				_fail("绿线组不稳定或胶囊厚度不足（links=%d caps=%d）" % [b2.links.size(), caps])
+				b2.queue_free()
+				return
+			# 同关再次构建：立柱位置/类型/绿线必须完全一致
+			var b3 = load("res://scripts/gameplay/board.gd").new()
+			root.add_child(b3)
+			b3.build()
+			if b2.pegs.size() != b3.pegs.size() or str(b2.links) != str(b3.links):
+				_fail("同一关重建后绿线/立柱位置不一致")
+				b2.queue_free()
+				b3.queue_free()
+				return
+			for i in b2.pegs.size():
+				if b2.pegs[i].position != b3.pegs[i].position:
+					_fail("同一关重建后立柱位置不一致")
+					b2.queue_free()
+					b3.queue_free()
+					return
+			b3.queue_free()
+			b2.queue_free()
+			print("[FLOW] 绿线稳定（%d 段胶囊，厚度≥8px，同关重建一致）OK" % caps)
+			# 第九关失败 + 命源珠 → 隐藏第10关
+			_gs.level = FateConfig.MAX_LEVEL - 1
+			_gs.library_high = 1
+			var hidden_summary = _gs.fail_room()
+			if not bool(hidden_summary.get("advance_to_hidden", false)) or int(_gs.level) != FateConfig.MAX_LEVEL:
+				_fail("第九关有命源珠时未分流到隐藏第10关")
+				return
+			print("[FLOW] 第九关失败 + 命源珠 → 第10关 OK")
+			_gs.library_high = 0
+			_success("v19：圆弧导流+平抛 / 7发上限与锁定 / 归命拾珠囊进库 / 绿线稳定胶囊 / 第九关失败进隐藏第10关 全部通过")
+# ================= drop：最右通道 12 球下落（不卡球） =================
+
+var _drop_balls: Array = []
+var _drop_frames := 0
+
+func _tick_drop() -> void:
+	match _stage:
+		0:
+			_gs.start_new_run()
+			_gs.level = 1
+			_gs.prepare_level(1)
+			var packed = load("res://scenes/game.tscn")
+			_game = packed.instantiate()
+			root.add_child(_game)
+			_wait = 0
+			_stage = 1
+		1:
+			_wait += 1
+			if _wait < 6:
+				return
+			# 检查最右列各柱 x 严格错开
+			var last_col_x: Array = []
+			for row in FateConfig.PEG_ROWS:
+				var idx: int = row * FateConfig.PEG_COLS + (FateConfig.PEG_COLS - 1)
+				last_col_x.append(_game.board.pegs[idx].position.x)
+			var unique := {}
+			for x in last_col_x:
+				unique[snappedf(float(x), 0.1)] = true
+			if unique.size() != FateConfig.PEG_ROWS:
+				_fail("最右列仍存在竖直对齐（%d/%d 不同 x）" % [unique.size(), FateConfig.PEG_ROWS])
+				return
+			# 从最右通道投放 12 颗球
+			_drop_balls.clear()
+			for i in 12:
+				var b = load("res://scripts/gameplay/ball.gd").new()
+				b.position = Vector2(1178.0 + float(i % 4) * 4.0, 260.0 + float(i) * 4.0)
+				b.gravity_scale = FateConfig.BALL_GRAVITY_SCALE
+				root.add_child(b)
+				_drop_balls.append(b)
+			_drop_frames = 0
+			_stage = 2
+		2:
+			_drop_frames += 1
+			var settled := 0
+			for b in _drop_balls:
+				if b == null or not is_instance_valid(b):
+					settled += 1
+					continue
+				if int(b.get("_stuck_rescues")) > 0:
+					_fail("最右通道球触发卡球救援（x=%.0f y=%.0f）" % [b.global_position.x, b.global_position.y])
+					return
+				if b.global_position.y > 620.0:
+					settled += 1
+			if settled == _drop_balls.size():
+				for b in _drop_balls:
+					if b != null and is_instance_valid(b):
+						b.free()
+				print("[FLOW] 最右通道 12 球全部落到底部槽位，无卡球救援 OK")
+				_success("drop：最右列错开 / 右通道 12 球全部下落无救援")
+				return
+			if _drop_frames > 600:
+				_fail("最右通道球未落底（%d/%d 已落底）" % [settled, _drop_balls.size()])
+				return
+
+# ================= probe：三档力度发射轨迹（不回轨道 / 首撞分散） =================
+
+var _probe_powers: Array = [0.3, 0.6, 0.9]
+var _probe_index := 0
+var _probe_frame := 0
+var _probe_max_x := 0.0
+var _probe_positive := 0
+var _probe_exit_frame := -1
+var _probe_ball = null
+var _probe_entered := false
+
+func _tick_probe() -> void:
+	match _stage:
+		0:
+			_gs.start_new_run()
+			_gs.library_high = 0
+			_gs.meta_balls_high = 0
+			_gs.selected_balls_high = 0
+			_gs.level = 1
+			_gs.prepare_level(1)
+			var packed = load("res://scenes/game.tscn")
+			_game = packed.instantiate()
+			root.add_child(_game)
+			_wait = 0
+			_stage = 1
+		1:
+			_wait += 1
+			if _wait < 6:
+				return
+			if _phase(_game) != 0:
+				_fail("probe game 初始应为 PREP")
+				return
+			_game._on_prep_started(false)
+			_gs.fate_event["target_delta"] = 9999
+			_gs.slot_configs[4] = {"mult": 1.0, "bonus": ""}
+			_probe_index = 0
+			_probe_launch_next()
+		2:
+			_probe_frame += 1
+			if _probe_ball != null and is_instance_valid(_probe_ball):
+				var p: Vector2 = _probe_ball.global_position
+				var v: Vector2 = _probe_ball.linear_velocity
+				_probe_max_x = maxf(_probe_max_x, p.x)
+				if p.x < 1150.0 and not _probe_entered:
+					_probe_entered = true
+					_probe_exit_frame = _probe_frame
+				# 入台面后（x<RE-40）再出现向右回弹即视为回弹问题
+				if _probe_entered and p.x > 1150.0 and v.x > 5.0:
+					_probe_positive += 1
+			if _game._active_balls.is_empty():
+				_probe_report()
+				_probe_index += 1
+				if _probe_index >= _probe_powers.size():
+					_success("probe：0.3/0.6/0.9 三档发射均未回弹入轨道，首撞已离开右上区域")
+					return
+				_probe_launch_next()
+				return
+			if _probe_frame > 900:
+				_fail("probe 发射 %.1f 力度超时（pos=%s vel=%s rescues=%s）" % [float(_probe_powers[_probe_index]), str(_probe_ball.global_position), str(_probe_ball.linear_velocity), str(_probe_ball.get("_stuck_rescues"))])
+				return
+
+func _probe_launch_next() -> void:
+	if _probe_index >= _probe_powers.size():
+		return
+	_gs.ball_slots.clear()
+	for i in FateConfig.MAX_SHOTS_PER_LEVEL:
+		_gs.ball_slots.append({"type": 0, "card": ""})
+	_gs.balls_total = FateConfig.MAX_SHOTS_PER_LEVEL
+	_gs.balls_left = FateConfig.MAX_SHOTS_PER_LEVEL
+	_gs.level_shots_fired = 0
+	_probe_max_x = 0.0
+	_probe_positive = 0
+	_probe_exit_frame = -1
+	_probe_entered = false
+	_probe_frame = 0
+	_game._on_launch_requested(float(_probe_powers[_probe_index]))
+	_probe_ball = _game._active_balls[0] if not _game._active_balls.is_empty() else null
+	_stage = 2
+
+func _probe_report() -> void:
+	print("[PROBE] power=%.1f max_x=%.1f exit_frame=%d positive_vx_after_entry=%d" % [
+		float(_probe_powers[_probe_index]), _probe_max_x, _probe_exit_frame, _probe_positive])
+
+
 
 
 

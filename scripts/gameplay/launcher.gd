@@ -20,7 +20,7 @@ const HIT_RADIUS := 90.0
 const BAR_X := 18.0
 const BAR_BOTTOM := -18.0
 const BAR_LENGTH := 190.0
-const EXIT_LOCAL := Vector2(-34.0, -516.0)
+const EXIT_LOCAL := Vector2(-10.0, -331.0)
 const RAIL_RISE := 508.0
 
 func _ready() -> void:
@@ -176,15 +176,13 @@ func _draw_prediction(charge: float) -> void:
 			pred_color = Color(1.0, 0.45, 0.48)
 	# 上行段
 	var y := -24.0
-	while y > -RAIL_RISE:
+	while y > EXIT_LOCAL.y:
 		PX.rect(self, Rect2(-2.0, y, 4.0, 4.0), Color(pred_color.r, pred_color.g, pred_color.b, 0.55))
 		y -= 26.0
-	# 抛物线
+	# v1.10 平抛：y≈330 缺口处接近水平向左（更平的抛物线）
 	var gravity := 980.0 * FateConfig.BALL_GRAVITY_SCALE
-	var residual := maxf(speed * speed - 2.0 * gravity * RAIL_RISE, 0.0)
-	var vx := FateConfig.BALL_BOUNCE * sqrt(residual)
 	var pos := EXIT_LOCAL
-	var vel := Vector2(-vx, 0.0)
+	var vel := Vector2(-speed * 0.92, -speed * 0.05)
 	var step_dt := 1.0 / 60.0
 	var steps := 0
 	var last := pos

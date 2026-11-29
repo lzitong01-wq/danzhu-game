@@ -39,6 +39,7 @@ var _score_current: Label = null
 var _score_target: Label = null
 var _coin_label: Label = null
 var _ball_left_label: Label = null
+var _shots_label: Label = null
 var _phase_hint_panel: PanelContainer = null
 var _phase_hint_label: Label = null
 var _phase_hint_text: String = ""
@@ -199,6 +200,7 @@ func refresh() -> void:
 	_update_lamps()
 	_update_item_area()
 	_update_library()
+	_apply_phase_hint()
 
 
 func set_phase_hint(text: String) -> void:
@@ -232,8 +234,19 @@ func _default_hint_for_phase(phase: int) -> String:
 func _apply_phase_hint() -> void:
 	if _phase_hint_label == null or _phase_hint_panel == null:
 		return
-	_phase_hint_label.text = _phase_hint_text
-	_phase_hint_panel.visible = _phase_hint_text != ""
+	var display := _phase_hint_text
+	var exhausted := false
+	if _gs != null and _phase == PHASE_PLAY \
+			and _gs.level_shots_fired >= FateConfig.MAX_SHOTS_PER_LEVEL:
+		display = "本关发射次数已用尽"
+		exhausted = true
+	_phase_hint_label.text = display
+	_phase_hint_label.add_theme_color_override("font_color",
+			Color(FateConfig.COLOR_CRIMSON.r, FateConfig.COLOR_CRIMSON.g,
+			FateConfig.COLOR_CRIMSON.b, 0.95) if exhausted else
+			Color(FateConfig.COLOR_GOLD.r, FateConfig.COLOR_GOLD.g,
+			FateConfig.COLOR_GOLD.b, 0.88))
+	_phase_hint_panel.visible = display != ""
 
 
 ## 顶部横幅：命运事件名 + 描述，停留 1.8s 后淡出。
@@ -380,6 +393,9 @@ func _build_ball_cell() -> void:
 	left.add_child(UI.label("可用弹珠", 11, FateConfig.COLOR_TEXT_DIM))
 	_ball_left_label = UI.label("5/5", 14, FateConfig.COLOR_TEXT)
 	left.add_child(_ball_left_label)
+	_shots_label = UI.label("发射 0 / %d" % FateConfig.MAX_SHOTS_PER_LEVEL, 10,
+			FateConfig.COLOR_TEXT_DIM)
+	left.add_child(_shots_label)
 	row.add_child(left)
 	_lamps_box = UI.hbox(7)
 	_lamps_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -533,6 +549,14 @@ func _update_lamps() -> void:
 	var used_count: int = clampi(total - _gs.balls_left, 0, total)
 	if _ball_left_label != null:
 		_ball_left_label.text = "%d/%d" % [_gs.balls_left, total]
+	if _shots_label != null:
+		var fired := clampi(int(_gs.level_shots_fired), 0,
+				FateConfig.MAX_SHOTS_PER_LEVEL)
+		_shots_label.text = "发射 %d / %d" % [fired,
+				FateConfig.MAX_SHOTS_PER_LEVEL]
+		_shots_label.add_theme_color_override("font_color",
+				FateConfig.COLOR_CRIMSON if fired >= FateConfig.MAX_SHOTS_PER_LEVEL
+				else FateConfig.COLOR_TEXT_DIM)
 	for i in _lamps.size():
 		var used := i < used_count
 		var slot: Dictionary = _gs.get_ball_slot(i)
@@ -871,7 +895,7 @@ func _build_library_area() -> void:
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(fill)
-	header.add_child(UI.label("拖珠子到弹珠灯替换 · 每关可合成一次", 11,
+	header.add_child(UI.label("拖珠子到弹珠灯替换 · 每关可合成 %d 次" % FateConfig.MAX_SYNTH_PER_LEVEL, 11,
 			FateConfig.COLOR_TEXT_DIM))
 	var exit_btn := UI.button("返回标题", 12, 36.0)
 	exit_btn.custom_minimum_size = Vector2(96.0, 36.0)
@@ -902,11 +926,13 @@ func _build_library_area() -> void:
 	# 合成操作
 	var action := UI.vbox(4)
 	action.alignment = BoxContainer.ALIGNMENT_CENTER
-	_lib_synth_core_btn = UI.button("合成命核 3命运·60%", 13, 44.0)
+	_lib_synth_core_btn = UI.button("合成命核 3命运 · %d%%" % int(round(
+			FateConfig.SYNTH_CORE_SUCCESS * 100.0)), 13, 44.0)
 	_lib_synth_core_btn.custom_minimum_size = Vector2(226.0, 44.0)
 	_lib_synth_core_btn.pressed.connect(_on_synth_pressed.bind("core"))
 	action.add_child(_lib_synth_core_btn)
-	_lib_synth_source_btn = UI.button("合成命源 3命核·40%", 13, 44.0)
+	_lib_synth_source_btn = UI.button("合成命源 3命核 · %d%%" % int(round(
+			FateConfig.SYNTH_SOURCE_SUCCESS * 100.0)), 13, 44.0)
 	_lib_synth_source_btn.custom_minimum_size = Vector2(226.0, 44.0)
 	_lib_synth_source_btn.pressed.connect(_on_synth_pressed.bind("source"))
 	action.add_child(_lib_synth_source_btn)
@@ -952,13 +978,27 @@ func _update_library() -> void:
 		_lib_holders[i].modulate = Color(1.0, 1.0, 1.0) if count > 0 \
 				else Color(0.55, 0.53, 0.62, 0.6)
 	var used := bool(_gs.synth_used)
+	var synth_count := clampi(int(_gs.synth_used_count), 0,
+			FateConfig.MAX_SYNTH_PER_LEVEL)
 	if _lib_synth_core_btn != null:
-		_lib_synth_core_btn.disabled = used or int(counts[0]) < 3
+		_lib_synth_core_btn.disabled = used or int(counts[0]) < FateConfig.SYNTH_CORE_COST
+		_lib_synth_core_btn.text = "合成命核 3命运 · %d%%" % int(round(
+				FateConfig.SYNTH_CORE_SUCCESS * 100.0))
 	if _lib_synth_source_btn != null:
-		_lib_synth_source_btn.disabled = used or int(counts[1]) < 3
+		_lib_synth_source_btn.disabled = used or int(counts[1]) < FateConfig.SYNTH_SOURCE_COST
+		_lib_synth_source_btn.text = "合成命源 3命核 · %d%%" % int(round(
+				FateConfig.SYNTH_SOURCE_SUCCESS * 100.0))
 	if _lib_synth_hint != null:
-		_lib_synth_hint.text = "本关已合成过（每关一次）" if used \
-				else "失败返还：3 命运珠 / 2 命核珠"
+		if used:
+			_lib_synth_hint.text = "本关合成次数已用尽（%d / %d）" % [
+					FateConfig.MAX_SYNTH_PER_LEVEL, FateConfig.MAX_SYNTH_PER_LEVEL]
+			_lib_synth_hint.add_theme_color_override("font_color",
+					FateConfig.COLOR_CRIMSON)
+		else:
+			_lib_synth_hint.text = "本关合成 %d / %d · 失败返还原珠" % [
+					synth_count, FateConfig.MAX_SYNTH_PER_LEVEL]
+			_lib_synth_hint.add_theme_color_override("font_color",
+					FateConfig.COLOR_TEXT_DIM)
 
 
 func _on_synth_pressed(kind: String) -> void:

@@ -238,7 +238,7 @@ func show_result(victory: bool, summary: Dictionary) -> void:
 	if victory:
 		if _stat_headings.size() >= 3:
 			_stat_headings[0].text = "本局总分"
-			_stat_headings[1].text = "获得命运碎片"
+			_stat_headings[1].text = "获得命核碎片"
 			_stat_headings[2].text = "历史最高分"
 		if _retry_btn != null:
 			_retry_btn.text = "再来一局"
@@ -247,9 +247,10 @@ func show_result(victory: bool, summary: Dictionary) -> void:
 			_menu_btn.disabled = false
 			_menu_btn.modulate = Color(1.0, 1.0, 1.0)
 		_score_value.text = str(total_score)
-		_shards_value.text = "+%d" % shards
+		# v1.9：胜利货币固定 +5 命核碎片（不再显示随机/关卡加成碎片）
+		_shards_value.text = "+%d" % int(FateConfig.CLEAR_COIN_REWARD)
 		_shards_value.add_theme_color_override("font_color",
-				FateConfig.COLOR_VIOLET)
+				FateConfig.COLOR_GOLD)
 		_best_value.text = str(best)
 		_best_value.add_theme_color_override("font_color",
 				FateConfig.COLOR_GOLD)

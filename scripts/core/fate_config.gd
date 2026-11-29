@@ -6,7 +6,7 @@ extends RefCounted
 
 const GAME_TITLE := "！？珠珠？！"
 const GAME_SUBTITLE := "命运回廊 · 弹珠试炼"
-const GAME_VERSION := "1.8.0"
+const GAME_VERSION := "1.12.0"
 
 # ---------------- 屏幕 ----------------
 const VIEW_SIZE := Vector2(1280, 720)
@@ -39,7 +39,7 @@ const PEG_TYPE_YELLOW := 1
 const PEG_TYPE_GREEN := 2
 const PEG_TYPE_BLACK := 3
 const PEG_TYPE_WHITE := 4
-const PEG_WEIGHTS: Array[int] = [55, 30, 15, 5, 10]
+const PEG_WEIGHTS: Array[int] = [45, 35, 20, 5, 10]
 const BLACK_PENALTY := 1
 const WHITE_BASE_COIN_CHANCE := 0.20
 const WHITE_CHANCE_STEP := 0.10
@@ -92,6 +92,8 @@ const BALL_TYPE_SOURCE := 2    # 命源琉璃珠（高阶）
 const BALL_BASE_SCORES: Array[int] = [5, 10, 20]
 const BALL_NAMES: Array[String] = ["命运琉璃珠", "命核琉璃珠", "命源琉璃珠"]
 const BALLS_PER_LEVEL := 5
+## v1.9：每关最多发射次数（含槽位额外弹珠，归命拾珠囊等不得突破）
+const MAX_SHOTS_PER_LEVEL := 7
 const BALL_TRAIL_LENGTH := 12
 const BUFFED_BALL_MULT := 1.5
 const SPLIT_COUNT := 3
@@ -101,9 +103,11 @@ const SHRINK_SPEED_MULT := 1.2
 const STICK_SECONDS := 0.9
 
 ## 合成概率（每关各一次）
-const SYNTH_CORE_SUCCESS := 0.60   # 3 普通 → 1 进阶（失败返还 3 普通）
-const SYNTH_SOURCE_SUCCESS := 0.40 # 3 进阶 → 1 高阶（失败返还 2 进阶）
+const SYNTH_CORE_SUCCESS := 0.90   # 3 普通 → 1 进阶（失败返还 3 普通）
+const SYNTH_SOURCE_SUCCESS := 0.60 # 3 进阶 → 1 高阶（失败返还 2 进阶）
 const SYNTH_CORE_COST := 3
+## v1.11：每关可合成次数 1→2
+const MAX_SYNTH_PER_LEVEL := 2
 const SYNTH_SOURCE_COST := 3
 
 # ---------------- 守命者 ----------------
@@ -136,7 +140,7 @@ const PLAYER_SCALE := 0.85
 # ---------------- 局外行囊 ----------------
 const META_CARRY_BALLS := 3
 const META_CARRY_CARDS := 2
-const META_MAX_SELECT_BALLS := 3
+const META_MAX_SELECT_BALLS := 5
 const META_MAX_SELECT_CARDS := 2
 
 # ---------------- 双倍注 ----------------
@@ -175,7 +179,7 @@ const LEVEL_NAMES: Array[String] = [
 	"微光之径", "回风之廊", "因果回响", "命核共鸣", "裂隙侵蚀",
 	"守命低语", "命运重压", "万流归宗", "倒戈止逆", "命源再现",
 ]
-const LEVEL_TARGETS: Array[int] = [30, 35, 40, 50, 50, 60, 60, 70, 90, 130]
+const LEVEL_TARGETS: Array[int] = [57, 63, 70, 78, 86, 94, 105, 110, 120, 149]
 ## 关卡 buff（effect 字段供 gameplay/GameState 读取）
 const LEVEL_BUFFS: Array[Dictionary] = [
 	{"id": "micro_light", "name": "命运微光", "type": "buff", "desc": "弹珠基础分+1", "base_bonus": 1},
@@ -189,7 +193,7 @@ const LEVEL_BUFFS: Array[Dictionary] = [
 	{"id": "reverse_stop", "name": "倒戈止逆", "type": "debuff", "desc": "最终得分-30%", "score_mult": 0.7},
 	{"id": "source_return", "name": "命源再现", "type": "buff", "desc": "删除所有普通与负面立柱", "remove_normal": true, "remove_negative": true},
 ]
-const CLEAR_COIN_REWARD := 5
+const CLEAR_COIN_REWARD := 7
 ## 每关通关额外命核碎片（便于 10 关推进）
 const LEVEL_CLEAR_BONUS: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10]
 
@@ -201,15 +205,15 @@ const ITEMS := {
 		"cost": 5, "weight": 336, "kind": "equipment", "tag": "装备",
 	},
 	"sticky": {
-		"name": "命链粘性勾", "desc": "拖到立柱上：弹珠撞上会被黏住约0.9秒",
+		"name": "命链粘性勾", "desc": "拖到立柱上：弹珠撞上被完全黏住；每轮新发射时黏住的弹珠触发一次该立柱效果",
 		"cost": 5, "weight": 336, "kind": "equipment", "tag": "装备",
 	},
 	"rift_note": {
-		"name": "歧路回廊帖", "desc": "拖到立柱上：撞到此柱的弹珠会被随机传送到其他立柱",
+		"name": "歧路回廊帖", "desc": "拖到立柱上：撞到此柱的弹珠随机传送到其他立柱，当前分数+3",
 		"cost": 7, "weight": 240, "kind": "equipment", "tag": "装备",
 	},
 	"recall_pouch": {
-		"name": "归命拾珠囊", "desc": "拖到立柱上：撞到此柱的弹珠被收回弹珠库，60%概率额外获得一颗同型珠",
+		"name": "归命拾珠囊", "desc": "拖到立柱上：弹珠回收进弹珠库，60%额外同型；得分为回收球基础分+额外球基础分",
 		"cost": 12, "weight": 140, "kind": "equipment", "tag": "装备",
 	},
 	"spindle_nail": {
@@ -314,7 +318,7 @@ const MENU_NEW := "起新途之命运"
 const MENU_SETTINGS := "设置"
 const MENU_ABOUT := "关于我们"
 const MENU_QUIT := "退出"
-const ABOUT_TEXT := "《！？珠珠？！》\n命运回廊 · 弹珠试炼\n\n一个琉璃匠走进命运回廊，\n掷出每一颗命运琉璃珠，\n在注定的剧本缝隙里写下自己的字。\n\n像素弹珠肉鸽 · Godot 4.6.3\nv1.8.0"
+const ABOUT_TEXT := "《！？珠珠？！》\n命运回廊 · 弹珠试炼\n\n一个琉璃匠走进命运回廊，\n掷出每一颗命运琉璃珠，\n在注定的剧本缝隙里写下自己的字。\n\n像素弹珠肉鸽 · Godot 4.6.3\nv1.12.0"
 ## 角色/行囊面板顶部目录
 const PANEL_TABS: Array[String] = ["角色信息", "弹珠", "卡牌"]
 
@@ -355,7 +359,7 @@ const BALL_LORES: Array[String] = [
 ## 道具/装备文案（详情弹窗用；键同 FateConfig.ITEMS）
 const ITEM_LORES := {
 	"reflector": "琉璃匠当年在回廊使用的偏转挡板残片。它曾无数次改变弹珠的轨迹，也改变过许多人的命运。",
-	"sticky": "一根缠绕着命运丝线的旧绳。被它黏住的弹珠不会掉落——就像那些被命运抓住的人，暂时无法挣脱。",
+	"sticky": "一根缠绕着命运丝线的旧绳。被它黏住的弹珠不会掉落——就像那些被命运抓住的人，暂时无法挣脱；每一轮新的发射，都会再次牵动这份命运。",
 	"rift_note": "不知何人的旧贴，使命运有了更多的可能。",
 	"recall_pouch": "琉璃匠收拢散落命珠的旧囊，囊口磨得发亮。倒出弹珠时，偶尔会多滚出一颗——命运在回收时，似乎总爱留下一点余数。",
 	"spindle_nail": "这是一枚普通的命运之钉，它唯一的作用就是让其它命运之物变得一样普通。",

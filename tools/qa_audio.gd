@@ -3,7 +3,7 @@ extends SceneTree
 ## 用法： godot --headless --path <proj> --script res://tools/qa_audio.gd
 
 const BGM := [
-	"res://assets/audio/bgm/bgm_main.ogg",
+	"res://assets/audio/bgm/demo.mp3",
 	"res://assets/audio/bgm/bgm_victory.ogg",
 	"res://assets/audio/bgm/bgm_defeat.ogg",
 ]

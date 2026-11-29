@@ -740,26 +740,27 @@ def gen_player_sprites() -> None:
 
 
 def gen_player_sprites_from_cutout() -> None:
-    """v1.6：严格基于用户原图抠图 char_cutout.png 生成动画（不重绘人物）。
+    """v1.12：严格基于用户原图抠图 char_cutout.png 生成行走动画（不重绘人物）。
     72×222 × 6 帧走路 / × 4 帧待机，透明底，脚底贴帧底。
-    动画仅做：整体上下 bob（底部锚定缩放）、轻微前倾/后仰、斗篷下摆 1~2px
-    摆动、法球光晕呼吸。
+
+    行走不再只是整体 bob：把下半身按左右腿分区，各自绕髋点正反摆动并抬脚，
+    形成真实迈步循环；上半身（含斗篷/手臂）绕髋轻微前后摆动，腿部旋转+
+    底部锚定自然产生重心起伏。帧序列由 2 倍分辨率合成后降采样。
     """
-    print("[player] 基于 char_cutout 生成走路/待机 sprite sheet（不重绘）")
+    print("[player] 基于 char_cutout 生成腿部迈步走路/待机 sprite sheet（不重绘）")
     src = Image.open(ART / "char_cutout.png").convert("RGBA")
     # 原图 320×986，与 72×222 比例一致（0.3245）
     base = src.resize((72, 222), Image.LANCZOS)
 
     def make_frame(height: int, angle: float, cape_shift: int,
                    glow_amt: float) -> Image.Image:
+        """待机帧：底部锚定呼吸 + 斗篷轻摆 + 法球光晕（沿用 v1.6 思路）。"""
         img = base.resize((72, height), Image.LANCZOS)
         canvas = Image.new("RGBA", (72, 222), (0, 0, 0, 0))
         canvas.alpha_composite(img, (0, 222 - height))
-        # 轻微前倾/后仰：绕脚底中心旋转
         if abs(angle) > 0.01:
             canvas = canvas.rotate(angle, resample=Image.BICUBIC,
                                    center=(36.0, 222.0))
-        # 斗篷下摆局部 1~2px 摆动（只作用于左下摆，羽化遮罩）
         if cape_shift != 0:
             box = (0, 108, 30, 222)
             region = canvas.crop(box)
@@ -777,35 +778,142 @@ def gen_player_sprites_from_cutout() -> None:
             shifted.putalpha(ImageChops.multiply(
                     shifted.getchannel("A"), mask))
             canvas.alpha_composite(shifted, (box[0], box[1]))
-        # 法球光晕呼吸（只叠加光，不改人物像素）
         if glow_amt > 0.01:
-            glow = Image.new("RGBA", (72, 222), (0, 0, 0, 0))
-            gd = ImageDraw.Draw(glow)
-            cx, cy = 60.0, 54.0
-            gd.ellipse((cx - 13, cy - 13, cx + 13, cy + 13),
-                       fill=(150, 120, 255, int(70 * glow_amt)))
-            gd.ellipse((cx - 7, cy - 7, cx + 7, cy + 7),
-                       fill=(205, 235, 255, int(80 * glow_amt)))
-            glow = glow.filter(ImageFilter.GaussianBlur(4))
-            canvas.alpha_composite(glow)
+            canvas.alpha_composite(_orb_glow_layer(72, 222, 60.0, 54.0,
+                    glow_amt))
         return canvas
 
-    # 走路：高度（底部锚定 bob）/ 倾角 / 斗篷摆幅 / 光晕
-    walk_params = [
-        (222, 0.0, 0, 0.10),
-        (221, 0.55, -1, 0.30),
-        (220, 0.20, -2, 0.45),
-        (221, 0.00, -1, 0.30),
-        (222, -0.45, 0, 0.15),
-        (221, -0.10, 1, 0.20),
-    ]
+    # ---------- 行走：2x 工作分辨率，左右腿分区绕髋旋转 ----------
+    WORK_W, WORK_H = 144, 444
+    work = src.resize((WORK_W, WORK_H), Image.LANCZOS)
+    work_np = np.array(work)
+    work_alpha = work_np[..., 3] > 0
+    yy, xx = np.mgrid[0:WORK_H, 0:WORK_W]
+    hip_y = 296.0            # 髋部（原图约 y=657/986）
+    split_x = 74.0           # 左右腿分界
+    leg_top = 322            # 腿部参与动画的起始行（大腿根/斗篷下）
+    pivot_left = (65.0, hip_y)
+    pivot_right = (84.0, hip_y)
+    # 下半身按左右分区做“抬脚/落地”动画；中央衣摆保留静态遮住接缝
+    center_half = 16
+    lower = (yy >= leg_top) & work_alpha
+    leg_l_mask = lower & (xx < split_x)
+    leg_r_mask = lower & (xx >= split_x)
+    # 身体层：上半身 + 中央衣摆条（保持不动，遮住两腿之间的缝隙）
+    body_mask = work_alpha & ((yy < leg_top + 8) |
+                              (np.abs(xx - split_x) <= center_half))
+
+    def masked_layer(mask: np.ndarray) -> Image.Image:
+        m = Image.fromarray((mask.astype(np.uint8) * 255), "L")
+        m = m.filter(ImageFilter.GaussianBlur(0.8))
+        layer = work.copy()
+        layer.putalpha(ImageChops.multiply(layer.getchannel("A"), m))
+        return layer
+
+    leg_left = masked_layer(leg_l_mask)
+    leg_right = masked_layer(leg_r_mask)
+    body_layer = masked_layer(body_mask)
+
+    def rotate_layer(layer: Image.Image, angle: float,
+                     pivot: tuple[float, float]) -> Image.Image:
+        if abs(angle) < 0.05:
+            return layer
+        return layer.rotate(angle, resample=Image.BICUBIC,
+                            center=pivot, fillcolor=(0, 0, 0, 0))
+
+    def shift_layer(layer: Image.Image, dx: int, dy: int) -> Image.Image:
+        if dx == 0 and dy == 0:
+            return layer
+        out = Image.new("RGBA", layer.size, (0, 0, 0, 0))
+        out.alpha_composite(layer, (dx, dy))
+        return out
+
+    def make_walk_frame(frame_index: int, total: int) -> Image.Image:
+        phase = math.tau * float(frame_index) / float(total)
+        cos_p = math.cos(phase)
+        sin_p = math.sin(phase)
+        # 抬脚/落脚：左右腿交替离地（脚掌离地-落地），配合身体重心起伏
+        lift_max = 20.0
+        lift_left = lift_max * max(0.0, -sin_p)
+        lift_right = lift_max * max(0.0, sin_p)
+        # 轻微前后错步（小于抬脚，避免露出缝隙）
+        stride = 4.0
+        dx_left = stride * cos_p
+        dx_right = -stride * cos_p
+        canvas = Image.new("RGBA", (WORK_W, WORK_H), (0, 0, 0, 0))
+        # 先画上半身/中央衣摆，再用抬起的腿覆盖下半身两侧（避免接缝线）
+        lean = 0.7 * sin_p + 0.1
+        bob = int(round(4.0 * abs(sin_p)))
+        body = rotate_layer(body_layer, lean, (split_x, hip_y))
+        body = shift_layer(body, 0, -bob)
+        canvas.alpha_composite(body)
+        leg_specs = (
+            (leg_left, dx_left, lift_left),
+            (leg_right, dx_right, lift_right),
+        )
+        for layer, dx, lift in leg_specs:
+            leg = shift_layer(layer, int(round(dx)), -int(round(lift)))
+            canvas.alpha_composite(leg)
+        # 法球光晕随步伐轻微呼吸
+        canvas.alpha_composite(_orb_glow_layer(WORK_W, WORK_H, 120.0, 108.0,
+                0.18 + 0.12 * (0.5 + 0.5 * sin_p)))
+        # 脚底贴帧底
+        bbox = canvas.getbbox()
+        if bbox is not None:
+            shift = WORK_H - 1 - bbox[3]
+            if shift != 0:
+                shifted = Image.new("RGBA", (WORK_W, WORK_H), (0, 0, 0, 0))
+                shifted.alpha_composite(canvas, (0, shift))
+                canvas = shifted
+        return canvas.resize((72, 222), Image.LANCZOS)
+
+    def remove_small_components(img: Image.Image, min_area: int = 60) -> Image.Image:
+        """去掉旋转/降采样后残留的 1px 细线碎片。"""
+        arr = np.array(img)
+        alpha = arr[..., 3] > 16
+        h, w = alpha.shape
+        seen = np.zeros((h, w), dtype=bool)
+        keep = np.zeros((h, w), dtype=bool)
+        for sy in range(h):
+            for sx in range(w):
+                if not alpha[sy, sx] or seen[sy, sx]:
+                    continue
+                stack = [(sy, sx)]
+                seen[sy, sx] = True
+                comp = []
+                while stack:
+                    cy, cx = stack.pop()
+                    comp.append((cy, cx))
+                    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        ny, nx = cy + dy, cx + dx
+                        if 0 <= ny < h and 0 <= nx < w and alpha[ny, nx] \
+                                and not seen[ny, nx]:
+                            seen[ny, nx] = True
+                            stack.append((ny, nx))
+                if len(comp) >= min_area:
+                    for cy, cx in comp:
+                        keep[cy, cx] = True
+        arr[..., 3] = np.where(keep, arr[..., 3], 0)
+        return Image.fromarray(arr, "RGBA")
+
+    walk_frames = []
+    for i in range(6):
+        frame = make_walk_frame(i, 6)
+        frame = remove_small_components(frame)
+        walk_frames.append(frame)
+    for i, frame in enumerate(walk_frames):
+        bbox = frame.getbbox()
+        if bbox is not None and bbox[3] != 221:
+            shifted = Image.new("RGBA", (72, 222), (0, 0, 0, 0))
+            shifted.alpha_composite(frame, (0, 221 - bbox[3]))
+            walk_frames[i] = shifted
+
     idle_params = [
         (222, 0.00, 0, 0.18),
         (221, 0.15, -1, 0.42),
         (222, 0.00, 0, 0.32),
         (220, -0.10, 1, 0.18),
     ]
-    walk_frames = [make_frame(*p) for p in walk_params]
     idle_frames = [make_frame(*p) for p in idle_params]
 
     def make_sheet(frames: list[Image.Image], name: str) -> None:
@@ -816,6 +924,33 @@ def gen_player_sprites_from_cutout() -> None:
 
     make_sheet(walk_frames, "player_walk.png")
     make_sheet(idle_frames, "player_idle.png")
+
+    # 供 gameplay 选用的脚步触发点/播放参数（贴地帧 = 落地）
+    import json
+    meta = {
+        "frames": 6,
+        "frame_size": [72, 222],
+        "suggested_fps": 10,
+        "footstep_frames": [0, 3],
+        "note": "第 0/3 帧为左右脚落地接触帧，可触发脚步声/落地灰尘",
+    }
+    (ART / "player_walk_meta.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _orb_glow_layer(width: int, height: int, cx: float, cy: float,
+                    glow_amt: float) -> Image.Image:
+    """法球呼吸光晕层（透明底，只叠加光）。"""
+    glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    scale = max(0.5, float(width) / 72.0)
+    r1 = 13.0 * scale
+    r2 = 7.0 * scale
+    gd.ellipse((cx - r1, cy - r1, cx + r1, cy + r1),
+               fill=(150, 120, 255, int(70 * glow_amt)))
+    gd.ellipse((cx - r2, cy - r2, cx + r2, cy + r2),
+               fill=(205, 235, 255, int(80 * glow_amt)))
+    return glow.filter(ImageFilter.GaussianBlur(4 * scale))
 
 
 def gen_portrait_from_cutout() -> None:
