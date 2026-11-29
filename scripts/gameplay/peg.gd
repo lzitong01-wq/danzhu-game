@@ -75,10 +75,21 @@ func equip(item_id: String) -> void:
 			set_meta("equipped", "")
 			peg_type = FateConfig.PEG_TYPE_NORMAL
 			set_meta("peg_type", peg_type)
+			# 类型变了必须重建贴图，否则外观仍是原类型（如黄柱看起来还是黄的）
+			_rebuild_sprite()
 		_:
 			equipped = item_id
 			set_meta("equipped", item_id)
 	queue_redraw()
+
+## 重建贴图：立柱类型变化后调用，保证外观与逻辑一致
+func _rebuild_sprite() -> void:
+	if _sprite != null and is_instance_valid(_sprite):
+		_sprite.queue_free()
+		_sprite = null
+	_sprite = _make_sprite()
+	if _sprite != null:
+		add_child(_sprite)
 
 ## 被弹珠撞击时闪一下；color 可指定闪光颜色（黑柱暗闪/白柱亮闪）
 func flash(color: Color = Color(1.0, 1.0, 1.0)) -> void:

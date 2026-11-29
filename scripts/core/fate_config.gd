@@ -6,7 +6,7 @@ extends RefCounted
 
 const GAME_TITLE := "！？珠珠？！"
 const GAME_SUBTITLE := "命运回廊 · 弹珠试炼"
-const GAME_VERSION := "1.12.0"
+const GAME_VERSION := "1.13.0"
 
 # ---------------- 屏幕 ----------------
 const VIEW_SIZE := Vector2(1280, 720)
@@ -20,12 +20,18 @@ const ITEM_AREA := Rect2(8.0, 112.0, 624.0, 344.0)        # ⑦
 const LIBRARY_AREA := Rect2(8.0, 464.0, 624.0, 248.0)     # ⑧
 const CLOSE_RECT := Rect2(1216.0, 112.0, 56.0, 64.0)      # ⑥ ❌
 
-# ---------------- 弹珠台（右侧弹簧发射） ----------------
+# ---------------- 弹珠台（左侧弹簧发射，v1.13 SHIFT） ----------------
 const BOARD_LEFT := 640.0
 const BOARD_RIGHT := 1216.0
 const BOARD_TOP := 112.0
 ## v1.4：右端与轨道之间留出 40px 通道，避免最右柱与边界太紧卡球
-const PEG_AREA := Rect2(648.0, 168.0, 528.0, 424.0)       # ⑤
+## v1.13：立柱区右移并加宽加高，左侧让出 60px 竖直发射通道（x 640~700）；
+## 另在发射高度处把相邻两行向外推挤，形成约 100px 的水平通道（见 board._build_pegs）。
+const PEG_AREA := Rect2(700.0, 168.0, 496.0, 430.0)       # ⑤
+## 发射通道半高：行中心距发射点小于此值的行，向外推挤
+const LAUNCH_LANE_HALF := 45.0
+## 推挤距离
+const LAUNCH_LANE_PUSH := 22.0
 const PEG_COLS := 6
 const PEG_ROWS := 7
 const PEG_RADIUS := 11.0
@@ -48,19 +54,29 @@ const WHITE_CHANCE_STEP := 0.10
 const GREEN_LINK_ALLOWED_OFFSETS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1)]
 const GREEN_LINK_MAX_PER_PEG := 2
 
-## ④ 右侧弹簧发射轨道
+## ④ 左侧弹簧发射点（v1.13：原右侧轨道已停用，常量保留兼容）
 const RAIL_LEFT := 1216.0
 const RAIL_RIGHT := 1272.0
 const RAIL_TOP := 140.0
 const RAIL_BOTTOM := 704.0
 const DEFLECTOR_A := Vector2(1216.0, 140.0)
 const DEFLECTOR_B := Vector2(1272.0, 196.0)
-const LAUNCH_POS := Vector2(1244.0, 676.0)
-const LAUNCH_ANGLE_DEG := -90.0
-const LAUNCH_POWER_MIN := 1120.0
-const LAUNCH_POWER_MAX := 1600.0
+## v1.13（Game Off 2026 · SHIFT）：发射点移到台面左侧竖排中央，水平向右发射
+const LAUNCH_POS := Vector2(662.0, 408.0)
+const LAUNCH_ANGLE_DEG := 0.0
+## 水平偏下发射（约 14°），台面宽 576px：320~680 覆盖「贴地滚落」到「打到右墙」
+const LAUNCH_POWER_MIN := 320.0
+const LAUNCH_POWER_MAX := 680.0
+## 发射时的向下分量比例：轻微下压（约 6°），先沿水平通道飞再自然下坠
+const LAUNCH_DOWN_RATIO := 0.10
 const CHARGE_TIME := 1.05
+## 重力方向：Shift 切换，1=向下 -1=向上（只影响下落方向，不影响得分规则）
+const GRAVITY_DOWN := 1.0
+const GRAVITY_UP := -1.0
 const GATE_RECT := Rect2(1216.0, 140.0, 56.0, 110.0)
+## v1.10 单向护栏：球进入台面右侧（x > GUARD_X 且 y < GUARD_Y）后禁止向右弹回
+const GUARD_X := 1150.0
+const GUARD_Y := 400.0
 
 ## 底部槽位（位置固定、内容每局随机）
 const SLOT_TOP := 616.0
@@ -102,7 +118,7 @@ const SHRINK_SCALE := 0.8
 const SHRINK_SPEED_MULT := 1.2
 const STICK_SECONDS := 0.9
 
-## 合成概率（每关各一次）
+## 合成概率（v1.11 起每关最多 2 次）
 const SYNTH_CORE_SUCCESS := 0.90   # 3 普通 → 1 进阶（失败返还 3 普通）
 const SYNTH_SOURCE_SUCCESS := 0.60 # 3 进阶 → 1 高阶（失败返还 2 进阶）
 const SYNTH_CORE_COST := 3
@@ -138,8 +154,11 @@ const PLAYER_FPS := 10.0
 const PLAYER_SCALE := 0.85
 
 # ---------------- 局外行囊 ----------------
+## 注意：META_CARRY_* 是 v1.5 及更早的「局末最多带出」旧值，v1.6 起局末全部带出，
+## 实际生效的是下面的 META_MAX_SELECT_*（每关前从行囊选择带入的上限）。旧值保留以兼容历史引用。
 const META_CARRY_BALLS := 3
 const META_CARRY_CARDS := 2
+## v1.11：带入关卡弹珠上限 3→5
 const META_MAX_SELECT_BALLS := 5
 const META_MAX_SELECT_CARDS := 2
 
@@ -302,7 +321,7 @@ const LOADING_TIPS: Array[String] = [
 	"小提示：长按道具可以拖到立柱与弹珠灯上。",
 	"小提示：弹珠卡住时会被命运之风救走。",
 	"小提示：绿色立柱之间的连线会把弹珠再次弹开。",
-	"小提示：每关只能合成一次琉璃珠，谨慎选择。",
+	"小提示：每关最多可合成两次琉璃珠，谨慎选择。",
 	"小提示：局外行囊里的琉璃珠与卡牌可带入下一局。",
 ]
 
@@ -318,7 +337,7 @@ const MENU_NEW := "起新途之命运"
 const MENU_SETTINGS := "设置"
 const MENU_ABOUT := "关于我们"
 const MENU_QUIT := "退出"
-const ABOUT_TEXT := "《！？珠珠？！》\n命运回廊 · 弹珠试炼\n\n一个琉璃匠走进命运回廊，\n掷出每一颗命运琉璃珠，\n在注定的剧本缝隙里写下自己的字。\n\n像素弹珠肉鸽 · Godot 4.6.3\nv1.12.0"
+const ABOUT_TEXT := "《！？珠珠？！》\n命运回廊 · 弹珠试炼\n\n一个琉璃匠走进命运回廊，\n掷出每一颗命运琉璃珠，\n在注定的剧本缝隙里写下自己的字。\n\n像素弹珠肉鸽 · Godot 4.6.3\nv1.13.0"
 ## 角色/行囊面板顶部目录
 const PANEL_TABS: Array[String] = ["角色信息", "弹珠", "卡牌"]
 
@@ -347,8 +366,8 @@ const PERSONAL_ICON_PATH := "res://assets/art/personal_icon.png"
 const BALL_BASE_DESC: Array[String] = ["5", "10", "20"]
 const BALL_GET_WAYS: Array[String] = [
 	"初始自带",
-	"三颗命运琉璃珠合成（60% 成功率）",
-	"三颗命核琉璃珠合成（40% 成功率）",
+	"三颗命运琉璃珠合成（90% 成功率）",
+	"三颗命核琉璃珠合成（60% 成功率）",
 ]
 const BALL_LORES: Array[String] = [
 	"最普通的命运之珠，表面还残留着持有者掌心的温度。每一颗都曾映照过一个人的悲欢。",

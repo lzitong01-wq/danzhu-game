@@ -3,7 +3,7 @@ extends Node2D
 ##
 ## 流程状态机：
 ##   PREP（准备阶段：上方商店 + 下方牌组，HUD 隐藏，结束时选择是否双倍注）
-##   → PLAY（正式游玩，右侧弹簧发射）→ TRANSITION → 回走廊 / RESULT
+##   → PLAY（正式游玩，左侧弹簧发射 + SHIFT 反转重力）→ TRANSITION → 回走廊 / RESULT
 ##
 ## 台面/弹簧/球/守命者分别在 board.gd / launcher.gd / ball.gd / guardian.gd。
 ## UI（hud/prep/tutorial/result）由 ui-dev 提供，全部运行时 load() 并做接口校验，
@@ -52,6 +52,8 @@ var _tutorial_root = null
 var _overlay_root: Node = null
 var _level_resolved := false
 var _result_victory := false
+## v1.13 SHIFT：重力反转按钮
+var _shift_btn: Button = null
 var _refresh_timer := 0.0
 
 # ================= 生命周期 =================
@@ -71,6 +73,7 @@ func _ready() -> void:
 	add_child(launcher)
 	launcher.connect("launch_requested", Callable(self, "_on_launch_requested"))
 	launcher.set_locked(true)
+	_setup_shift_button()
 	_setup_hud()
 	GameState.coins_changed.connect(_on_coins_changed)
 	GameState.score_changed.connect(_on_score_changed)
@@ -98,7 +101,7 @@ func _process(delta: float) -> void:
 				continue
 			var bpos: Vector2 = ball.global_position
 			var bvel: Vector2 = ball.linear_velocity
-			if bpos.x > 1150.0 and bpos.y < 400.0 and bvel.x > 0.0:
+			if bpos.x > FateConfig.GUARD_X and bpos.y < FateConfig.GUARD_Y and bvel.x > 0.0:
 				bvel.x = -absf(bvel.x) * 0.85
 				ball.linear_velocity = bvel
 	# ⑥ 运动改变区：所有球都完全离开 gate 区（x<RAIL_LEFT-80 且 y>380）才关闸；
@@ -119,6 +122,9 @@ func _process(delta: float) -> void:
 	if phase == Phase.PLAY:
 		_update_break_state(delta)
 		_check_level_end()
+
+func _unhandled_input(event: InputEvent) -> void:
+	_on_shift_input(event)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -193,6 +199,8 @@ func _enter_prep() -> void:
 		hud.visible = false
 	if launcher != null:
 		launcher.set_locked(true)
+	if _shift_btn != null and is_instance_valid(_shift_btn):
+		_shift_btn.visible = false
 	Audio.play_bgm("menu")
 	# v1.4：商店按权重抽取（守命低语 buff 生效）
 	_prep_offers = GameState.roll_shop_offers()
@@ -395,14 +403,14 @@ func _on_prep_started(double_mode: bool = false) -> void:
 		if hud.has_method("set_phase"):
 			hud.call("set_phase", 1)
 		if hud.has_method("set_phase_hint"):
-			var hint := "按住右下弹簧蓄力，松手发射（弹珠沿右侧轨道上行）"
-			if GameState.double_mode:
-				hint += "\n双倍注：得分/命核×2，黑柱惩罚×2，失败碎片减半"
-			hud.call("set_phase_hint", hint)
+			hud.call("set_phase_hint", _play_hint())
 		if hud.has_method("refresh"):
 			hud.call("refresh")
 	if launcher != null:
 		launcher.set_locked(false)
+	if _shift_btn != null and is_instance_valid(_shift_btn):
+		_shift_btn.visible = true
+		_update_shift_button()
 	board.set_gate_closed(false)
 	Audio.play_bgm("battle")
 	GameState.save_game()
@@ -540,6 +548,79 @@ func _on_equip_requested(item_id: String, screen_pos: Vector2) -> void:
 	else:
 		_hud_error("该道具已失效")
 
+# ================= v1.13 SHIFT：重力反转 =================
+
+## 切换重力方向（Shift 键 / 屏幕按钮）。只改下落方向，不改任何得分规则。
+func toggle_gravity() -> void:
+	if phase != Phase.PLAY:
+		return
+	GameState.gravity_dir = FateConfig.GRAVITY_UP \
+		if GameState.gravity_dir > 0.0 else FateConfig.GRAVITY_DOWN
+	_update_shift_button()
+	Audio.play_sfx("click")
+	if fx != null:
+		var up := GameState.gravity_dir < 0.0
+		fx.popup("重力↑ 上浮" if up else "重力↓ 下落", FateConfig.VIEW_SIZE * 0.5,
+			FateConfig.COLOR_VIOLET if up else FateConfig.COLOR_JADE, 30)
+		fx.flash(FateConfig.COLOR_VIOLET if up else FateConfig.COLOR_JADE, 0.12, 0.4)
+	if hud != null and hud.has_method("set_phase_hint"):
+		hud.call("set_phase_hint", _play_hint())
+
+func _play_hint() -> String:
+	var hint := "按住左侧弹簧蓄力，松手向右发射 · 按 SHIFT 反转重力"
+	if GameState.gravity_dir < 0.0:
+		hint += "\n当前：重力向上（弹珠会上浮）"
+	else:
+		hint += "\n当前：重力向下（弹珠会下落）"
+	if GameState.double_mode:
+		hint += " ｜ 双倍注：得分/命核×2，黑柱惩罚×2，失败碎片减半"
+	return hint
+
+func _update_shift_button() -> void:
+	if _shift_btn == null or not is_instance_valid(_shift_btn):
+		return
+	var up := GameState.gravity_dir < 0.0
+	_shift_btn.text = "SHIFT\n%s" % ("↑" if up else "↓")
+
+func _setup_shift_button() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 15
+	add_child(layer)
+	_shift_btn = Button.new()
+	_shift_btn.text = "SHIFT\n↓"
+	_shift_btn.position = Vector2(1196.0, 336.0)
+	_shift_btn.size = Vector2(76.0, 144.0)
+	_shift_btn.add_theme_font_size_override("font_size", 20)
+	_shift_btn.focus_mode = Control.FOCUS_NONE
+	_shift_btn.visible = false
+	# 半透明像素风底：深紫底 + 紫色描边，避免按钮在台面背景上看不见
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var sb := StyleBoxFlat.new()
+		match state:
+			"hover":
+				sb.bg_color = Color(0.16, 0.11, 0.26, 0.96)
+			"pressed":
+				sb.bg_color = Color(0.30, 0.22, 0.48, 0.98)
+			_:
+				sb.bg_color = Color(0.10, 0.07, 0.18, 0.92)
+		sb.border_color = FateConfig.COLOR_VIOLET
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(4)
+		_shift_btn.add_theme_stylebox_override(state, sb)
+	_shift_btn.add_theme_color_override("font_color", FateConfig.COLOR_GOLD)
+	_shift_btn.add_theme_color_override("font_hover_color", FateConfig.COLOR_TEXT)
+	_shift_btn.add_theme_color_override("font_pressed_color", FateConfig.COLOR_TEXT)
+	_shift_btn.pressed.connect(toggle_gravity)
+	layer.add_child(_shift_btn)
+	_update_shift_button()
+
+func _on_shift_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var k := event as InputEventKey
+	if k.pressed and not k.echo and (k.keycode == KEY_SHIFT or k.physical_keycode == KEY_SHIFT):
+		toggle_gravity()
+
 # ================= 发射阶段 =================
 
 func _on_launch_requested(power_t: float) -> void:
@@ -577,8 +658,9 @@ func _on_launch_requested(power_t: float) -> void:
 			speed *= 1.3
 		"shrinkcard":
 			speed *= FateConfig.SHRINK_SPEED_MULT
-	# v1.11：脚本化强制出膛：上行无碰撞/无重力，到入口点强制平抛进入台面
-	ball.begin_scripted_launch(-speed * 0.92, -speed * 0.08, maxf(900.0, speed * 1.1))
+	# v1.13（Game Off SHIFT）：从台面左侧中央向右下方发射，初速度交给物理，
+	# 重力方向由 GameState.gravity_dir 决定（Shift 可实时反转）。
+	ball.begin_scripted_launch(speed, speed * FateConfig.LAUNCH_DOWN_RATIO)
 	board.set_gate_closed(false)
 	if launcher != null:
 		launcher.set_locked(true)
@@ -910,6 +992,8 @@ func _on_run_failed() -> void:
 
 func _show_result(victory: bool, summary: Dictionary) -> void:
 	phase = Phase.RESULT
+	if _shift_btn != null and is_instance_valid(_shift_btn):
+		_shift_btn.visible = false
 	_result_victory = victory
 	if hud != null and hud.has_method("set_phase"):
 		hud.call("set_phase", 2)

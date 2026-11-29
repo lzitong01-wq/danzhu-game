@@ -1,8 +1,8 @@
 extends Node
 ## 音频管理器（自动加载名 `Audio`）。由 audio-dev 实现。
 ##
-## - BGM：双 AudioStreamPlayer 交叉淡入淡出。v1.6 起主菜单 / 回廊 / 关卡共用
-##   一首 bgm_main（40~60s 无缝循环）；`play_bgm("menu"/"battle"/"shop")` 统一
+## - BGM：双 AudioStreamPlayer 交叉淡入淡出。主菜单 / 回廊 / 关卡共用
+##   demo.mp3（75.83s 循环）；`play_bgm("menu"/"battle"/"shop")` 统一
 ##   映射到它（旧键保留，调用方无需修改）。victory / defeat 仍是单次短曲。
 ## - SFX：8 路播放器池，支持音量偏移与音高变化（便于撞柱音随机化）。
 ## - 资源缺失时静默降级，绝不抛错；同一首 BGM 重复请求不会重启。
@@ -19,7 +19,7 @@ const BGM_PATHS := {
 	"victory": "res://assets/audio/bgm/bgm_victory.ogg",
 	"defeat": "res://assets/audio/bgm/bgm_defeat.ogg",
 }
-## v1.6：主菜单 / 回廊 / 关卡内统一用 bgm_main。
+## 主菜单 / 回廊 / 关卡内统一用 main（demo.mp3）。
 const BGM_ALIAS := {"menu": "main", "battle": "main", "shop": "main"}
 const SFX_PATHS := {
 	"launch": "res://assets/audio/sfx/sfx_launch.wav",
@@ -41,7 +41,7 @@ const SFX_PATHS := {
 	"door": "res://assets/audio/sfx/sfx_door.wav",
 }
 
-## 只有 bgm_main 循环；victory / defeat 是单次短曲。
+## 只有 main（demo.mp3）循环；victory / defeat 是单次短曲。
 const LOOPING_BGM := ["main"]
 const BGM_CROSSFADE := 0.8
 const BGM_FADE_OUT := 0.6
@@ -82,7 +82,7 @@ func _ready() -> void:
 
 
 ## 播放 BGM。track: "menu" | "battle" | "shop" | "victory" | "defeat"
-## （v1.6：menu / battle / shop 统一映射到 "main"，即 bgm_main）。
+## （menu / battle / shop 统一映射到 "main"，即 demo.mp3）。
 func play_bgm(track: StringName) -> void:
 	var key := String(track)
 	key = String(BGM_ALIAS.get(key, key))

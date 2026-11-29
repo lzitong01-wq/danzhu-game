@@ -1,5 +1,5 @@
 extends RigidBody2D
-## 弹珠 v1.4（像素风）：右侧弹簧 → 轨道 → 导流斜面 → 错落立柱阵 → 随机框。
+## 弹珠 v1.13（像素风）：左侧弹簧水平发射 → 错落立柱阵 → 随机框；SHIFT 可反转重力。
 ##
 ## 三种琉璃珠：type 0 命运(5) / 1 命核(10) / 2 命源(20)，基础分由 GameState.get_ball_base(type) 结算。
 ## 关卡 buff：重力×1.15（命运重压）、反弹+10%（回廊之风）、撞柱 30% 随机转向（因果回响）、
@@ -59,17 +59,17 @@ const LAUNCH_TOP_Y := 172.0
 const LAUNCH_ENTRY := Vector2(1116.0, 335.0)
 const LAUNCH_CURVE_TIME := 0.16
 
-func begin_scripted_launch(flat_vx: float, flat_vy: float, rise_speed: float) -> void:
+func begin_scripted_launch(flat_vx: float, flat_vy: float, _rise_speed: float = 0.0) -> void:
+	# v1.13（Game Off SHIFT）：发射点移到台面左侧中央，水平向右出膛，
+	# 不再走「右侧轨道上行 + 贝塞尔拐弯」的脚本化路径，直接给初速度交给物理。
 	flat_throw_vx = flat_vx
 	flat_throw_vy = flat_vy
-	_flat_throw_done = false
-	_launch_phase = 1
-	_scripted_rise = true
-	_rise_speed = maxf(rise_speed, 1200.0)
-	_script_gravity = gravity_scale
-	collision_mask = 0
-	gravity_scale = 0.0
-	linear_velocity = Vector2(0.0, -_rise_speed)
+	_flat_throw_done = true
+	_launch_phase = 3
+	_scripted_rise = false
+	collision_mask = 1
+	gravity_scale = FateConfig.BALL_GRAVITY_SCALE * GameState.get_gravity_mult() * GameState.gravity_dir
+	linear_velocity = Vector2(flat_vx, flat_vy)
 
 ## 兼容旧调用（是否真的应用由 physics 决定）
 func arm_flat_throw(vx: float, vy: float) -> void:
@@ -189,16 +189,18 @@ func _process(delta: float) -> void:
 	if dirty:
 		queue_redraw()
 
-## v1.10 单向护栏：进入台面右侧（x>RAIL_LEFT-90 且 y>300）后禁止向右弹回
+## v1.10 单向护栏：进入台面右侧（x>GUARD_X 且 y<GUARD_Y）后禁止向右弹回
 func _enforce_one_way_guard() -> void:
-	if global_position.x > 1150.0 \
-		and global_position.y < 400.0 \
+	if global_position.x > FateConfig.GUARD_X \
+		and global_position.y < FateConfig.GUARD_Y \
 		and linear_velocity.x > 0.0:
 		linear_velocity.x = -absf(linear_velocity.x) * 0.85
 
 ## v1.11：物理积分阶段也执行护栏，保证绘制/下一帧前不会出现向右回弹
 func _integrate_forces(state: PhysicsDirectBodyState2D) -> void:
-	if global_position.x > 1150.0 and global_position.y < 400.0 and state.linear_velocity.x > 0.0:
+	if global_position.x > FateConfig.GUARD_X \
+		and global_position.y < FateConfig.GUARD_Y \
+		and state.linear_velocity.x > 0.0:
 		var v := state.linear_velocity
 		v.x = -absf(v.x) * 0.85
 		state.linear_velocity = v
@@ -211,56 +213,12 @@ func _physics_process(delta: float) -> void:
 	if _life_time > 20.0 and not settled:
 		_emit_fell_out()
 		return
-	# v1.12：脚本化发射——上行可见 → 右上角曲线拐出 → 入口平抛
-	if _launch_phase == 1:
-		if global_position.y > LAUNCH_TOP_Y:
-			linear_velocity = Vector2(0.0, -_rise_speed)
-			return
-		_launch_phase = 2
-		_curve_t = 0.0
-		_curve_start = global_position
-		linear_velocity = Vector2.ZERO
-		return
-	if _launch_phase == 2:
-		_curve_t += delta / LAUNCH_CURVE_TIME
-		var t := clampf(_curve_t, 0.0, 1.0)
-		var omt := 1.0 - t
-		var p0 := _curve_start
-		var p1 := Vector2(p0.x, p0.y - 50.0)
-		var p2 := Vector2(LAUNCH_ENTRY.x, LAUNCH_TOP_Y - 10.0)
-		var p3 := LAUNCH_ENTRY
-		# 三次贝塞尔：右上角平滑拐出到入口
-		var pos := p0 * (omt * omt * omt) + p1 * (3.0 * omt * omt * t) \
-			+ p2 * (3.0 * omt * t * t) + p3 * (t * t * t)
-		global_position = pos
-		linear_velocity = Vector2.ZERO
-		if t >= 1.0:
-			_launch_phase = 3
-			_scripted_rise = false
-			_flat_throw_done = true
-			global_position = LAUNCH_ENTRY
-			linear_velocity = Vector2(flat_throw_vx, flat_throw_vy)
-			gravity_scale = _script_gravity
-			collision_mask = 1
-			_flash_timer = 1.0
-			queue_redraw()
-		return
-	if _ghost_time > 0.0:
-		_ghost_time = maxf(0.0, _ghost_time - delta)
-		if _ghost_time <= 0.0:
-			collision_mask = 1
+	# v1.13：重力方向可被 Shift 实时切换，每帧同步（已在飞的球也会跟着变向）
+	gravity_scale = FateConfig.BALL_GRAVITY_SCALE * GameState.get_gravity_mult() * GameState.gravity_dir
 	_enforce_one_way_guard()
 	if stuck:
 		# v1.9：粘性勾完全冻结，不自动释放（由 game 在 0.6s 后移除）
 		return
-	# v1.10：出导流口（y≈345，位于左墙缺口上方）切换为更水平的平抛
-	if not _flat_throw_done and flat_throw_vx != 0.0 \
-		and global_position.y <= 345.0 and global_position.x > FateConfig.RAIL_LEFT - 20.0:
-		_flat_throw_done = true
-		linear_velocity = Vector2(flat_throw_vx, flat_throw_vy)
-		# 极短穿透：让球直接穿过右通道/最右列进入立柱区，杜绝右上角弹回
-		_ghost_time = 0.10
-		collision_mask = 0
 	var vel := linear_velocity
 	if vel.length() > MAX_SPEED:
 		linear_velocity = vel.normalized() * MAX_SPEED
@@ -395,11 +353,8 @@ func _on_body_entered(body: Node) -> void:
 		stuck_peg_type = peg_type
 		stuck_triggered = false
 		stick()
-	elif equipped == "pass_chisel":
-		# 穿命透障凿：穿过该柱（不再反弹）
-		pass
-	elif equipped == "spindle_nail":
-		pass
+	# pass_chisel / spindle_nail 的效果在 peg.equip() 中已生效（禁用碰撞 / 改类型），
+	# 命中时 meta("equipped") 已被清空，不会走到这里，故无需分支。
 	elif equipped == "rift_note":
 		# 歧路回廊帖：随机传送到另一根立柱附近，并本关分数 +3
 		global_position = Vector2(randf_range(700.0, 1150.0), randf_range(220.0, 520.0))

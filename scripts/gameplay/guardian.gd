@@ -1,6 +1,6 @@
 extends AnimatableBody2D
 ## 守命者（像素风）：命运回廊中的守护者。
-## 在 y=566、x∈[260,1030] 之间匀速往返巡逻，撞到弹珠会把它弹开，
+## 在 y=590、x∈[700,1150] 之间匀速往返巡逻（见 FateConfig.GUARDIAN_*），撞到弹珠会把它弹开，
 ## 播放 guardian 音效并闪红光。绘制为“命运之眼”，guardian.png 存在时叠加贴图。
 
 ## 特效节点引用（由 board.gd 注入）

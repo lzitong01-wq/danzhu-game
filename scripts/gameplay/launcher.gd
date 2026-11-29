@@ -1,5 +1,5 @@
 extends Node2D
-## 右侧弹簧发射器（v1.3，像素风）：安装在轨道底部 (1244,676)。
+## 左侧弹簧发射器（v1.13，像素风）：安装在台面左侧中央 (662,408)，水平偏下向右发射。
 ## 蓄力改为 0→1→0→1 的三角波来回摆动（单程约 CHARGE_TIME），松手取当前力度。
 ## 蓄力时在 ⑥ 区域绘制虚线轨迹预判（像素点）：沿轨道上行 + 出导流口后的抛物线落点。
 
@@ -17,11 +17,10 @@ var _fx = null
 var _font: Font = null
 
 const HIT_RADIUS := 90.0
-const BAR_X := 18.0
-const BAR_BOTTOM := -18.0
-const BAR_LENGTH := 190.0
-const EXIT_LOCAL := Vector2(-10.0, -331.0)
-const RAIL_RISE := 508.0
+## v1.13：发射点移到台面左侧中央，力度条竖在弹簧左侧，避免压住立柱
+const BAR_X := -30.0
+const BAR_BOTTOM := 74.0
+const BAR_LENGTH := 150.0
 
 func _ready() -> void:
 	position = FateConfig.LAUNCH_POS
@@ -151,17 +150,14 @@ func _draw() -> void:
 		PX.rect(self, Rect2(BAR_X - 3.0, BAR_BOTTOM - fill_h, 6.0, fill_h), fill_color)
 	if _charging and _charge > 0.001:
 		_draw_prediction(_charge)
-	# 提示文字
-	var text := "按住右下弹簧蓄力 · 松手发射"
-	var text_color := FateConfig.COLOR_TEXT_DIM
-	if locked:
-		text = "弹珠运行中…"
-	elif _charging:
-		text = "力度 %d%%" % int(round(_charge * 100.0))
-		text_color = FateConfig.COLOR_GOLD
-	draw_string(font, Vector2(-584.0, -536.0), text, HORIZONTAL_ALIGNMENT_LEFT, 420.0, 20, text_color)
+	# v1.13：不再在发射器旁画提示文字——台面左侧紧贴 HUD 道具库，
+	# 文字会被面板截断；完整提示由 HUD 底部 phase_hint 统一显示。
+	if _charging:
+		var charge_color := FateConfig.COLOR_GOLD
+		draw_string(font, Vector2(-14.0, 118.0), "%d%%" % int(round(_charge * 100.0)),
+			HORIZONTAL_ALIGNMENT_LEFT, 80.0, 18, charge_color)
 
-## 像素点虚线轨迹：竖直上行段 + 出导流口后的抛物线 + 落点标记
+## 像素点虚线轨迹：从发射点向右的抛物线，重力方向跟随 Shift 切换
 func _draw_prediction(charge: float) -> void:
 	var speed := lerpf(FateConfig.LAUNCH_POWER_MIN, FateConfig.LAUNCH_POWER_MAX, charge)
 	var next_index := GameState.balls_total - GameState.balls_left
@@ -174,18 +170,14 @@ func _draw_prediction(charge: float) -> void:
 			speed *= FateConfig.SHRINK_SPEED_MULT
 		if card != "":
 			pred_color = Color(1.0, 0.45, 0.48)
-	# 上行段
-	var y := -24.0
-	while y > EXIT_LOCAL.y:
-		PX.rect(self, Rect2(-2.0, y, 4.0, 4.0), Color(pred_color.r, pred_color.g, pred_color.b, 0.55))
-		y -= 26.0
-	# v1.10 平抛：y≈330 缺口处接近水平向左（更平的抛物线）
-	var gravity := 980.0 * FateConfig.BALL_GRAVITY_SCALE
-	var pos := EXIT_LOCAL
-	var vel := Vector2(-speed * 0.92, -speed * 0.05)
+	# 重力方向：Shift 切换后预判线同步翻转
+	var gravity := 980.0 * FateConfig.BALL_GRAVITY_SCALE * GameState.gravity_dir
+	var pos := Vector2.ZERO
+	var vel := Vector2(speed, 0.0)
 	var step_dt := 1.0 / 60.0
 	var steps := 0
 	var last := pos
+	# 台面相对 launcher 的边界：右墙 +554、顶 -296、底 +296
 	while steps < 240:
 		vel.y += gravity * step_dt
 		pos += vel * step_dt
@@ -193,7 +185,7 @@ func _draw_prediction(charge: float) -> void:
 		if steps % 3 == 0:
 			PX.rect(self, Rect2(pos.x - 2.0, pos.y - 2.0, 4.0, 4.0), Color(pred_color.r, pred_color.g, pred_color.b, 0.42))
 		last = pos
-		if pos.y >= -60.0 or pos.x <= -588.0:
+		if pos.x >= 548.0 or pos.y <= -292.0 or pos.y >= 292.0:
 			break
 	# 落点十字
 	PX.rect(self, Rect2(last.x - 8.0, last.y - 2.0, 16.0, 4.0), Color(pred_color.r, pred_color.g, pred_color.b, 0.85))

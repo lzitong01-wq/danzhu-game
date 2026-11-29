@@ -602,8 +602,10 @@ func _enter_room() -> void:
 	_entering = true
 	Audio.play_sfx("door")
 	# 进入商店（PREP）= 存档点②
-	GameState.mark_checkpoint(FateConfig.CHECKPOINT_SHOP)
+	# 先 prepare_level 消费行囊选择，再存快照：否则快照记录的 library 是消费前的空值，
+	# 中途退出读档会用空值覆盖掉玩家带入的弹珠（球既不在行囊也不在库）。
 	GameState.prepare_level(GameState.level)
+	GameState.mark_checkpoint(FateConfig.CHECKPOINT_SHOP)
 	var err := get_tree().change_scene_to_file(GAME_SCENE_PATH)
 	if err != OK:
 		_entering = false

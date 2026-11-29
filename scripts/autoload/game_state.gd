@@ -32,7 +32,7 @@ var slot_configs: Array = []
 var library_normal: int = 0
 var library_advanced: int = 0
 var library_high: int = 0
-## 本关已合成次数标记（每关只能合成一次）与商店刷新
+## 本关合成次数标记（v1.11 起每关最多 2 次）与商店刷新
 var synth_used: bool = false
 ## v1.11：本关已合成次数（上限 2）
 var synth_used_count: int = 0
@@ -67,6 +67,8 @@ var checkpoint_pending: Array[String] = []
 var checkpoint_bought: Array[String] = []
 ## v1.9：本关已发射弹珠次数（硬上限 7 次，归命拾珠囊等不得突破）
 var level_shots_fired: int = 0
+## v1.13（Game Off 2026 · SHIFT）：重力方向，1=向下 -1=向上；每关重置为向下
+var gravity_dir: float = 1.0
 
 # ---- 局外行囊 ----
 var meta_balls_normal: int = 0
@@ -108,6 +110,7 @@ func start_new_run() -> void:
 	bought_items_this_room.clear()
 	slot_bonus_count = 0
 	level_shots_fired = 0
+	gravity_dir = FateConfig.GRAVITY_DOWN
 	checkpoint = FateConfig.CHECKPOINT_CORRIDOR
 	checkpoint_purchases.clear()
 	checkpoint_pending.clear()
@@ -207,6 +210,7 @@ func prepare_level(lv: int) -> void:
 	balls_total = count
 	balls_left = count
 	level_shots_fired = 0
+	gravity_dir = FateConfig.GRAVITY_DOWN
 	slot_configs = roll_pocket_configs()
 	var extra_coins: int = int(fate_event.get("bonus_coin", 0))
 	if extra_coins != 0:
@@ -387,7 +391,7 @@ func mark_tutorial_seen() -> void:
 
 # ================= 合成 / 弹珠库 =================
 
-## 3 普通 → 1 进阶（60%）；每关一次
+## 3 普通 → 1 进阶（90%）；每关最多 2 次
 func synthesize_core() -> Dictionary:
 	if synth_used:
 		return {"ok": false, "reason": "本关已合成过"}
@@ -407,7 +411,7 @@ func synthesize_core() -> Dictionary:
 	print("[GameState] 合成命核琉璃珠 success=", ok)
 	return {"ok": ok, "type": FateConfig.BALL_TYPE_CORE}
 
-## 3 进阶 → 1 高阶（40%）；每关一次
+## 3 进阶 → 1 高阶（60%）；每关最多 2 次
 func synthesize_source() -> Dictionary:
 	if synth_used:
 		return {"ok": false, "reason": "本关已合成过"}

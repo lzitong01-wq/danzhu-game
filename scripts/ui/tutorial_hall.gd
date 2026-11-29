@@ -105,7 +105,7 @@ func _build_pages() -> Array:
 		{
 			"mode": "board",
 			"title": "④ 弹簧发射",
-			"desc": "按住右下弹簧蓄力（约 1 秒满力），松手沿轨道向上发射；按住时拖动可以改变出射角度与轨迹。",
+			"desc": "按住左侧弹簧蓄力（约 1 秒满力），松手向右发射；按 SHIFT 可反转重力，让弹珠上浮或下落。",
 			"focus": [rail_rect],
 			"legend": [
 				{"color": FateConfig.COLOR_JADE, "name": "蓄力",

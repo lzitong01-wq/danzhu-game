@@ -1,7 +1,7 @@
 extends Node2D
 ## 弹珠台 v1.3（P1 布局，像素风，程序化构建）：
 ## - 台面右半屏：左墙 x=640、顶 y=112、右边界为发射轨道 x=1216
-## - 右侧弹簧轨道 1216..1272（y 140..704），顶部导流斜面 A(1216,140)→B(1272,196)
+## - v1.13：右侧轨道已封死为右墙；左侧留 60px 发射通道（x 640~700）
 ## - ⑤ 错落立柱阵 6×7（奇数行横移半列距），6 种区域 / 黑柱白柱 / 绿柱真实碰撞连线
 ## - ⑥ 运动改变区：球进台面后关闭轨道缺口（GATE_RECT）
 ## 所有节点运行时生成，game.tscn 不需要手写子节点。
@@ -77,13 +77,9 @@ func _build_walls() -> void:
 	_add_box_shape(walls, Vector2(632.0, 408.0), Vector2(16.0, 592.0))
 	# 顶墙（内表面 y=112，覆盖到轨道右侧）
 	_add_box_shape(walls, Vector2(962.0, 104.0), Vector2(644.0, 16.0))
-	# 右侧轨道左墙（内表面 x=1216，y 360..704；y<360 是进入台面的缺口）
-	# v1.10：缺口再提高到 360，平抛入口 y≈330 位于左墙上方，避免立刻撞墙
-	_add_box_shape(walls, Vector2(1210.0, 532.0), Vector2(12.0, 344.0))
-	# 右侧轨道右墙（内表面 x=1272，y 196..704）
-	_add_box_shape(walls, Vector2(1278.0, 450.0), Vector2(12.0, 508.0))
-	# 轨道底部弹簧挡板（内表面 y=704）：回落的球会被弹起而不是掉出屏幕
-	_add_box_shape(walls, Vector2(1244.0, 710.0), Vector2(56.0, 12.0))
+	# v1.13（Game Off SHIFT）：发射点移到左侧中央、水平向右发射，
+	# 原右侧轨道的缺口不再需要，整段封死成右墙，避免球飞进轨道卡住。
+	_add_box_shape(walls, Vector2(1222.0, 408.0), Vector2(12.0, 592.0))
 	# v1.10：圆弧仅作外观装饰（无碰撞），避免上行球被弹回轨道
 	add_child(walls)
 	_build_slot_dividers()
@@ -154,10 +150,16 @@ func _build_pegs() -> void:
 	_shuffle(row_offsets)
 	for row in FateConfig.PEG_ROWS:
 		var offset_x := cell.x * float(row_offsets[row])
+		# v1.13：发射高度附近的行向外推挤，让出一条约 100px 的水平通道，
+		# 避免弹珠刚从左侧发射就撞上立柱。只改 y，不改行列索引（绿线分组不受影响）。
+		var row_y := area.position.y + (float(row) + 0.5) * cell.y
+		var dy := row_y - FateConfig.LAUNCH_POS.y
+		if absf(dy) < FateConfig.LAUNCH_LANE_HALF:
+			row_y += FateConfig.LAUNCH_LANE_PUSH * (1.0 if dy >= 0.0 else -1.0)
 		for col in FateConfig.PEG_COLS:
 			var pos := Vector2(
 				area.position.x + (float(col) + 0.5) * cell.x + offset_x,
-				area.position.y + (float(row) + 0.5) * cell.y)
+				row_y)
 			# 最右列不加抖动，保证各行最右柱 x 严格错开、不竖直对齐
 			if col != FateConfig.PEG_COLS - 1:
 				pos += Vector2(_rng.randf_range(-FateConfig.PEG_JITTER, FateConfig.PEG_JITTER),
@@ -263,6 +265,11 @@ func _build_links_from_groups(positions: Array) -> void:
 			var b: int = int(run[i + 1])
 			var pa: Vector2 = positions[a]
 			var pb: Vector2 = positions[b]
+			# v1.13：跨越发射通道的连线会把通道堵死（球一发射就撞线弹回），跳过。
+			var y_lo := minf(pa.y, pb.y)
+			var y_hi := maxf(pa.y, pb.y)
+			if y_lo < FateConfig.LAUNCH_POS.y + 24.0 and y_hi > FateConfig.LAUNCH_POS.y - 24.0:
+				continue
 			links.append([pa, pb])
 			_add_link_capsule(pa, pb)
 
@@ -419,30 +426,16 @@ func _draw() -> void:
 	PX.rect(self, Rect2(board_rect.position + Vector2(0.0, board_rect.size.y - 4.0), Vector2(board_rect.size.x, 4.0)), Color(0.42, 0.34, 0.66, 0.45))
 	PX.rect(self, Rect2(board_rect.position, Vector2(4.0, board_rect.size.y)), Color(0.42, 0.34, 0.66, 0.45))
 	PX.rect(self, Rect2(board_rect.position + Vector2(board_rect.size.x - 4.0, 0.0), Vector2(4.0, board_rect.size.y)), Color(0.42, 0.34, 0.66, 0.45))
-	# 右侧发射轨道
-	var rail_rect := Rect2(FateConfig.RAIL_LEFT, FateConfig.RAIL_TOP, FateConfig.RAIL_RIGHT - FateConfig.RAIL_LEFT, FateConfig.RAIL_BOTTOM - FateConfig.RAIL_TOP)
-	PX.rect(self, rail_rect, Color(0.04, 0.02, 0.08, 0.92))
-	PX.stair_line(self, Vector2(FateConfig.RAIL_LEFT, FateConfig.RAIL_TOP), Vector2(FateConfig.RAIL_LEFT, FateConfig.RAIL_BOTTOM), Color(0.55, 0.45, 0.85, 0.35), 4.0)
-	PX.stair_line(self, Vector2(FateConfig.RAIL_RIGHT, FateConfig.RAIL_TOP), Vector2(FateConfig.RAIL_RIGHT, FateConfig.RAIL_BOTTOM), Color(0.55, 0.45, 0.85, 0.35), 4.0)
-	PX.stair_line(self, Vector2(FateConfig.RAIL_LEFT, FateConfig.RAIL_BOTTOM), Vector2(FateConfig.RAIL_RIGHT, FateConfig.RAIL_BOTTOM), Color(0.55, 0.45, 0.85, 0.55), 4.0)
+	# v1.13（SHIFT）：右侧轨道已封死，不再绘制；改为左侧发射通道的标识
+	var lane_x := FateConfig.BOARD_LEFT
+	var lane_w := FateConfig.PEG_AREA.position.x - FateConfig.BOARD_LEFT
+	PX.rect(self, Rect2(lane_x, FateConfig.BOARD_TOP, lane_w, FateConfig.RAIL_BOTTOM - FateConfig.BOARD_TOP),
+		Color(0.43, 0.88, 0.69, 0.05))
+	PX.stair_line(self, Vector2(FateConfig.PEG_AREA.position.x, FateConfig.BOARD_TOP),
+		Vector2(FateConfig.PEG_AREA.position.x, FateConfig.RAIL_BOTTOM),
+		Color(0.43, 0.88, 0.69, 0.35), 4.0)
 	# 弹簧区域装饰（像素环）
 	PX.ring(self, FateConfig.LAUNCH_POS, 32.0, Color(0.55, 0.45, 0.85, 0.28), 1)
-	# v1.9 顶部圆弧导流（像素阶梯弧，与碰撞一致）
-	var arc_center := Vector2(FateConfig.RAIL_LEFT, FateConfig.RAIL_TOP + 56.0)
-	PX.band(self, arc_center, 54.0, -PI * 0.5, 0.0, Color(0.43, 0.88, 0.69, 0.22), 2, 10)
-	PX.band(self, arc_center, 54.0, -PI * 0.5, 0.0, Color(0.43, 0.88, 0.69, 0.9), 4, 10)
-	# ⑥ Gate：关闭时画金色像素虚线框
-	var gate := Rect2(FateConfig.GATE_RECT.position, Vector2(FateConfig.GATE_RECT.size.x, 230.0))
-	if _gate_closed:
-		var dash_y := gate.position.y
-		while dash_y < gate.end.y:
-			PX.rect(self, Rect2(gate.position.x, dash_y, gate.size.x, 4.0), Color(0.91, 0.76, 0.42, 0.55))
-			dash_y += 12.0
-		PX.rect(self, gate, Color(0.91, 0.76, 0.42, 0.16))
-	else:
-		draw_rect(gate, Color(0.43, 0.88, 0.69, 0.10), false, 2.0)
-	# 导流方向提示（阶梯弧）
-	PX.band(self, Vector2(1150.0, 210.0), 70.0, -PI * 0.55, -PI * 0.05, Color(0.90, 0.76, 0.40, 0.25), 1, 18)
 	# 台面左墙 / 顶墙描边
 	PX.stair_line(self, Vector2(FateConfig.BOARD_LEFT, FateConfig.BOARD_TOP), Vector2(FateConfig.BOARD_LEFT, FateConfig.RAIL_BOTTOM), Color(0.42, 0.34, 0.66, 0.7), 4.0)
 	PX.stair_line(self, Vector2(FateConfig.BOARD_LEFT, FateConfig.BOARD_TOP), Vector2(FateConfig.RAIL_RIGHT, FateConfig.BOARD_TOP), Color(0.42, 0.34, 0.66, 0.7), 4.0)

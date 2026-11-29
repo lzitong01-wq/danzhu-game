@@ -226,7 +226,7 @@ func _default_hint_for_phase(phase: int) -> String:
 		PHASE_SHOP:
 			return "拖动装备到立柱、增益卡到弹珠灯，点 ❌ 开始"
 		PHASE_PLAY:
-			return "按住右下弹簧蓄力 · 松手发射"
+			return "按住左侧弹簧蓄力 · 松手向右发射 · SHIFT 反转重力"
 		_:
 			return ""
 
