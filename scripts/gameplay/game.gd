@@ -54,12 +54,18 @@ var _level_resolved := false
 var _result_victory := false
 ## v1.13 SHIFT：重力反转按钮
 var _shift_btn: Button = null
+## v1.13：暂停按钮与暂停面板
+var _pause_btn: Button = null
+var _pause_panel: Control = null
+## v1.13：代码创建的 UI 必须显式带字体，否则 Web 端用默认字体（不含中文）会显示方框
+var _ui_font: Font = null
 var _refresh_timer := 0.0
 
 # ================= 生命周期 =================
 
 func _ready() -> void:
 	randomize()
+	_ui_font = _load_ui_font()
 	_setup_camera()
 	fx = FX_SCRIPT.new()
 	add_child(fx)
@@ -74,6 +80,7 @@ func _ready() -> void:
 	launcher.connect("launch_requested", Callable(self, "_on_launch_requested"))
 	launcher.set_locked(true)
 	_setup_shift_button()
+	_setup_pause()
 	_setup_hud()
 	GameState.coins_changed.connect(_on_coins_changed)
 	GameState.score_changed.connect(_on_score_changed)
@@ -134,6 +141,24 @@ func _notification(what: int) -> void:
 		GameState.save_game()
 
 # ================= 场景骨架 =================
+
+## 加载 UI 字体（FateBody 优先）
+func _load_ui_font() -> Font:
+	for p in ["res://assets/fonts/FateBody.ttf", "res://assets/fonts/FateTitle.ttf"]:
+		var path := String(p)
+		if ResourceLoader.exists(path):
+			var f = load(path)
+			if f is Font:
+				return f
+	return ThemeDB.fallback_font
+
+## 生成带字体的 Theme，挂到容器上让子节点自动继承
+func _make_ui_theme(size: int = 20) -> Theme:
+	var th := Theme.new()
+	if _ui_font != null:
+		th.default_font = _ui_font
+	th.default_font_size = size
+	return th
 
 func _setup_camera() -> void:
 	camera = Camera2D.new()
@@ -201,6 +226,8 @@ func _enter_prep() -> void:
 		launcher.set_locked(true)
 	if _shift_btn != null and is_instance_valid(_shift_btn):
 		_shift_btn.visible = false
+	if _pause_btn != null and is_instance_valid(_pause_btn):
+		_pause_btn.visible = true
 	Audio.play_bgm("menu")
 	# v1.4：商店按权重抽取（守命低语 buff 生效）
 	_prep_offers = GameState.roll_shop_offers()
@@ -242,6 +269,7 @@ func _build_prep_fallback() -> void:
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_prep_root = panel
+	panel.theme = _make_ui_theme(20)
 	_prep_layer.add_child(panel)
 	var theme := Theme.new()
 	if fx != null and fx.has_method("ui_font"):
@@ -424,6 +452,10 @@ func _on_prep_started(double_mode: bool = false) -> void:
 func _show_tutorial() -> void:
 	if _tutorial_layer != null:
 		return
+	# 引导是模态层，会拦截点击；此时暂停按钮可点但无响应，容易让人以为卡住。
+	# 引导期间先隐藏，关闭后再恢复。
+	if _pause_btn != null and is_instance_valid(_pause_btn):
+		_pause_btn.visible = false
 	_tutorial_layer = CanvasLayer.new()
 	_tutorial_layer.layer = 25
 	add_child(_tutorial_layer)
@@ -444,6 +476,7 @@ func _build_tutorial_fallback() -> Control:
 	var panel := Control.new()
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.theme = _make_ui_theme(20)
 	var bg := ColorRect.new()
 	bg.color = Color(0.02, 0.01, 0.04, 0.78)
 	bg.size = FateConfig.VIEW_SIZE
@@ -489,6 +522,9 @@ func _on_tutorial_closed() -> void:
 		_tutorial_layer.queue_free()
 		_tutorial_layer = null
 	GameState.mark_tutorial_seen()
+	# 恢复暂停按钮：只在准备/发射阶段显示，结算与菜单不显示
+	if _pause_btn != null and is_instance_valid(_pause_btn):
+		_pause_btn.visible = phase == Phase.PREP or phase == Phase.PLAY
 
 # ================= 关卡 buff：万流归宗（破命） =================
 
@@ -548,10 +584,141 @@ func _on_equip_requested(item_id: String, screen_pos: Vector2) -> void:
 	else:
 		_hud_error("该道具已失效")
 
+# ================= v1.13 暂停菜单 =================
+
+## 局内暂停：继续 / 本局重新开始 / 退出到主菜单
+func _setup_pause() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 16
+	# 暂停时整棵树会被冻结，UI 必须设为 ALWAYS 才能继续响应
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+
+	_pause_btn = Button.new()
+	_pause_btn.text = "II"
+	# v1.13：放在屏幕左上角（浮在 HUD 之上，layer 16 > HUD 10）
+	_pause_btn.position = Vector2(8.0, 8.0)
+	_pause_btn.size = Vector2(44.0, 44.0)
+	if _ui_font != null:
+		_pause_btn.add_theme_font_override("font", _ui_font)
+	_pause_btn.add_theme_font_size_override("font_size", 20)
+	_pause_btn.focus_mode = Control.FOCUS_NONE
+	_pause_btn.visible = false
+	var btn_style := StyleBoxFlat.new()
+	btn_style.bg_color = Color(0.10, 0.07, 0.18, 0.92)
+	btn_style.border_color = FateConfig.COLOR_GOLD
+	btn_style.set_border_width_all(2)
+	btn_style.set_corner_radius_all(4)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		_pause_btn.add_theme_stylebox_override(st, btn_style)
+	_pause_btn.add_theme_color_override("font_color", FateConfig.COLOR_GOLD)
+	_pause_btn.pressed.connect(_toggle_pause)
+	layer.add_child(_pause_btn)
+
+	_pause_panel = Control.new()
+	_pause_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_panel.visible = false
+	_pause_panel.theme = _make_ui_theme(20)
+	layer.add_child(_pause_panel)
+
+	var bg := ColorRect.new()
+	bg.color = Color(0.02, 0.01, 0.05, 0.88)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pause_panel.add_child(bg)
+
+	var box := VBoxContainer.new()
+	box.position = Vector2(470.0, 120.0)
+	box.size = Vector2(340.0, 470.0)
+	box.add_theme_constant_override("separation", 14)
+	_pause_panel.add_child(box)
+
+	var title := Label.new()
+	title.text = "暂 停"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", FateConfig.COLOR_GOLD)
+	box.add_child(title)
+
+	var tip := Label.new()
+	tip.text = "%s ｜ 目标 %d 分 ｜ 当前 %d 分" % [
+		GameState.level_display(), GameState.get_target(), GameState.level_score]
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.add_theme_font_size_override("font_size", 14)
+	tip.add_theme_color_override("font_color", FateConfig.COLOR_TEXT_DIM)
+	box.add_child(tip)
+
+	box.add_child(_make_pause_button("继续游戏", _resume_game))
+	box.add_child(_make_pause_button("本局重新开始", _restart_run))
+	box.add_child(_make_pause_button("退出到主菜单", _exit_run))
+	box.add_child(_make_pause_button("放弃本局", _abandon_run))
+
+func _make_pause_button(text: String, handler: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(340.0, 62.0)
+	b.add_theme_font_size_override("font_size", 22)
+	b.focus_mode = Control.FOCUS_NONE
+	# 深紫底 + 描边，让按钮在遮罩上清晰可辨
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.14, 0.10, 0.24, 0.96)
+	normal.border_color = FateConfig.COLOR_PANEL_EDGE
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(4)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.24, 0.17, 0.38, 0.98)
+	hover.border_color = FateConfig.COLOR_GOLD
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.34, 0.25, 0.50, 1.0)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("focus", normal)
+	b.add_theme_color_override("font_color", FateConfig.COLOR_TEXT)
+	b.add_theme_color_override("font_hover_color", FateConfig.COLOR_GOLD)
+	b.pressed.connect(handler)
+	return b
+
+func _toggle_pause() -> void:
+	var want := not _pause_panel.visible
+	_pause_panel.visible = want
+	get_tree().paused = want
+	if want:
+		Audio.play_sfx("click")
+
+func _resume_game() -> void:
+	_pause_panel.visible = false
+	get_tree().paused = false
+
+## 本局重新开始：清空进度，从第 1 间走廊重来
+func _restart_run() -> void:
+	get_tree().paused = false
+	_pause_panel.visible = false
+	GameState.start_new_run()
+	var err := get_tree().change_scene_to_file(CORRIDOR_SCENE_PATH)
+	if err != OK:
+		get_tree().reload_current_scene()
+
+## 退出到主菜单：保存当前进度，可从主菜单「继续未尽之命运」接上
+func _exit_run() -> void:
+	get_tree().paused = false
+	_pause_panel.visible = false
+	GameState.save_game()
+	_goto_menu()
+
+## 放弃本局：清掉「进行中」标记后回主菜单，主菜单不再出现「继续未尽之命运」
+func _abandon_run() -> void:
+	get_tree().paused = false
+	_pause_panel.visible = false
+	GameState.abandon_run()
+	_goto_menu()
+
 # ================= v1.13 SHIFT：重力反转 =================
 
 ## 切换重力方向（Shift 键 / 屏幕按钮）。只改下落方向，不改任何得分规则。
 func toggle_gravity() -> void:
+	if get_tree().paused:
+		return
 	if phase != Phase.PLAY:
 		return
 	GameState.gravity_dir = FateConfig.GRAVITY_UP \
@@ -590,6 +757,8 @@ func _setup_shift_button() -> void:
 	_shift_btn.text = "SHIFT\n↓"
 	_shift_btn.position = Vector2(1196.0, 336.0)
 	_shift_btn.size = Vector2(76.0, 144.0)
+	if _ui_font != null:
+		_shift_btn.add_theme_font_override("font", _ui_font)
 	_shift_btn.add_theme_font_size_override("font_size", 20)
 	_shift_btn.focus_mode = Control.FOCUS_NONE
 	_shift_btn.visible = false
@@ -624,6 +793,9 @@ func _on_shift_input(event: InputEvent) -> void:
 # ================= 发射阶段 =================
 
 func _on_launch_requested(power_t: float) -> void:
+	# v1.13：暂停期间任何路径都不应出球（输入已被 paused 拦住，这里是接口层兜底）
+	if get_tree().paused:
+		return
 	if phase != Phase.PLAY or not _active_balls.is_empty():
 		return
 	if GameState.level_shots_fired >= FateConfig.MAX_SHOTS_PER_LEVEL:
@@ -994,6 +1166,8 @@ func _show_result(victory: bool, summary: Dictionary) -> void:
 	phase = Phase.RESULT
 	if _shift_btn != null and is_instance_valid(_shift_btn):
 		_shift_btn.visible = false
+	if _pause_btn != null and is_instance_valid(_pause_btn):
+		_pause_btn.visible = false
 	_result_victory = victory
 	if hud != null and hud.has_method("set_phase"):
 		hud.call("set_phase", 2)
@@ -1071,6 +1245,7 @@ func _show_missing_menu_fallback() -> void:
 	var panel := Control.new()
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.theme = _make_ui_theme(20)
 	_overlay_root = panel
 	layer.add_child(panel)
 	var bg := ColorRect.new()

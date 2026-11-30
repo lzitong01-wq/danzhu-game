@@ -224,7 +224,7 @@ func set_phase_hint(text: String) -> void:
 func _default_hint_for_phase(phase: int) -> String:
 	match phase:
 		PHASE_SHOP:
-			return "拖动装备到立柱、增益卡到弹珠灯，点 ❌ 开始"
+			return "拖动装备到立柱、增益卡到弹珠灯，点 × 开始"
 		PHASE_PLAY:
 			return "按住左侧弹簧蓄力 · 松手向右发射 · SHIFT 反转重力"
 		_:
@@ -289,10 +289,13 @@ func popup_score(value: int, world_pos: Vector2) -> void:
 	var lbl := UI.label(text, 32, color, HORIZONTAL_ALIGNMENT_CENTER)
 	lbl.size = Vector2(240.0, 44.0)
 	lbl.position = local_pos - Vector2(120.0, 22.0)
-	lbl.add_theme_color_override("font_outline_color",
+	# v1.13：描边在 Web 端会渲染成方框，改用阴影
+	lbl.add_theme_color_override("font_shadow_color",
 			Color(FateConfig.COLOR_VOID.r, FateConfig.COLOR_VOID.g,
 			FateConfig.COLOR_VOID.b, 0.9))
-	lbl.add_theme_constant_override("outline_size", 8)
+	lbl.add_theme_constant_override("shadow_offset_x", 2)
+	lbl.add_theme_constant_override("shadow_offset_y", 2)
+	lbl.add_theme_constant_override("shadow_outline_size", 0)
 	_score_overlay.add_child(lbl)
 	var tween := create_tween()
 	tween.set_parallel(true)
@@ -340,6 +343,10 @@ func set_toast(text: String, success: bool = true) -> void:
 
 func _build_score_cell() -> void:
 	var cell := _make_cell(FateConfig.HUD_CELL_SCORE, 16)
+	# v1.13：左上角放了暂停按钮（44x44），这里留出左内边距避免文字被压住
+	var sb := cell.get_theme_stylebox('panel') as StyleBoxFlat
+	if sb != null:
+		sb.content_margin_left = 58.0
 	var row := UI.hbox(8)
 	cell.add_child(row)
 
@@ -1030,7 +1037,7 @@ func _on_synth_pressed(kind: String) -> void:
 
 func _build_close_button() -> void:
 	var rect := FateConfig.CLOSE_RECT
-	_close_btn = UI.button("✕", 26, rect.size.y)
+	_close_btn = UI.button("×", 26, rect.size.y)
 	_close_btn.position = rect.position
 	_close_btn.size = rect.size
 	_close_btn.custom_minimum_size = rect.size
@@ -1090,7 +1097,7 @@ func _build_flash() -> void:
 	_flash_label.add_theme_color_override("font_outline_color",
 			Color(FateConfig.COLOR_VOID.r, FateConfig.COLOR_VOID.g,
 			FateConfig.COLOR_VOID.b, 0.9))
-	_flash_label.add_theme_constant_override("outline_size", 8)
+	_flash_label.add_theme_constant_override("shadow_outline_size", 0)
 	add_child(_flash_label)
 
 

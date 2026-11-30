@@ -1,16 +1,19 @@
 # ！？珠珠？！ · 命运回廊 · 弹珠试炼
 
+[![Game Off 2026](https://img.shields.io/badge/Game%20Off-2026%20%C2%B7%20SHIFT-6f42c1)](https://itch.io/jam/game-off-2026)
 [![Godot](https://img.shields.io/badge/Godot-4.6.3-478cbf?logo=godot-engine&logoColor=white)](https://godotengine.org/)
-[![Platform](https://img.shields.io/badge/platform-Android-3ddc84?logo=android&logoColor=white)](#)
-[![Version](https://img.shields.io/badge/source-1.12.0-orange)](CHANGELOG.md)
-[![APK](https://img.shields.io/badge/APK-v1.12.0-2ea44f?logo=android&logoColor=white)](https://github.com/lzitong01-wq/danzhu-game/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Android-3ddc84)](#)
+[![Version](https://img.shields.io/badge/version-1.13.0-orange)](CHANGELOG.md)
 
+> **GitHub Game Off 2026 参赛作品**，主题 **SHIFT**。
+>
 > 手机端 **横屏像素风** 弹珠肉鸽（Pachinko × Roguelike）游戏。
 > 把命运琉璃珠射进弹珠台，看它撞在哪里、落进哪个洞——那就是你的命。
+> 而这一次，你可以**按 SHIFT 反转重力**，让弹珠上浮或下落。
 
-![游戏截图](docs/screenshots_v112/v112_contact_sheet.png)
+![游戏截图](docs/screenshots_v113/v113_02_board_shift_button.png)
 
-> **版本说明**：仓库内的 Godot 源码与最新 Release 的 APK **均为 v1.12.0**，已同步。
+> **版本说明**：当前源码为 **v1.13.0**（Game Off 参赛版）。可直接玩的 Web 版见下方「安装试玩」。
 
 ---
 
@@ -31,8 +34,8 @@
   → 2D 像素走廊：虚拟摇杆左右移动，走到门边进房间
   → 【准备阶段】上半屏购物、下半屏看牌组
       点「开始试炼」→ 弹出「命运双倍注？」（双倍押注 / 稳妥开局）
-  → 【正式游玩】按住右下弹簧蓄力（力度来回摆动 + 虚线轨迹预判）→ 松手发射
-      → 沿轨道上行 → 顶部导流斜面 → 缺口关闭 → 错落立柱阵
+  → 【正式游玩】按住左侧弹簧蓄力（力度来回摆动 + 虚线轨迹预判）→ 松手向右发射
+      → 弹珠在错落立柱阵中弹跳 → 随时按 SHIFT 反转重力改变轨迹
       → 落入底部 6 个随机框结算
   → 达标立即过关（+5 金币，剩余弹珠入库）→ 回走廊，下一扇门解锁
   → 3 间全通：胜利结算；5 颗弹珠用完未达标：失败结算
@@ -43,6 +46,7 @@
 
 | 机制 | 说明 |
 | --- | --- |
+| **重力反转（SHIFT）** | 台面左侧中央发射，向右弹出；按 SHIFT 反转重力，弹珠改为上浮。只改下落方向，**不改任何得分规则** |
 | **错落立柱** | 6 列 × 7 行 = 42 根，奇数行横移半列距 |
 | **五种立柱** | 普通（仅反弹）/ 黄色（每撞一次本球基础分 +1）/ 绿色（相邻绿柱间有真实碰撞连线，撞线再反弹）/ 黑色（每撞一次最终得分 −1）/ 白色（每撞按 20%+10%×已撞次数 概率 +1 金币） |
 | **随机落入框** | 每关 6 个框的倍率（0 / 1 / 1.5 / 2 / 3 / 5）与奖励（无 / 金币 +2 / 再射一球）全部随机 |
@@ -94,6 +98,17 @@ godot --path . --resolution 1280x720
 
 > 首次打开时 Godot 会重新导入资源（生成 `.godot/` 缓存目录），耗时约 1–2 分钟。该目录已被 `.gitignore` 排除。
 
+### 构建 Web（itch.io 用）
+
+```bash
+godot --headless --path . --export-release "Web" build/web/index.html
+# 打包成 itch.io 可上传的 ZIP（index.html 必须在根目录）
+```
+
+Web 导出需要 Godot 4.6.3 的导出模板。产物约 54 MB（9 个文件），符合 itch.io 的 500 MB / 1000 文件限制。
+
+> **itch.io 注意**：上传 ZIP 后，在 Embed options 里勾选 **SharedArrayBuffer support**，否则 Godot 4 的 Web 版无法启动。
+
 ### 构建 APK
 
 需要先配置 Android 导出模板（Godot 编辑器 → 编辑器 → 管理导出模板）。
@@ -106,7 +121,9 @@ powershell -ExecutionPolicy Bypass -File tools/build_apk.ps1
 
 ### 安装试玩
 
-**[→ 下载 APK（v1.12.0，43.9 MB）](https://github.com/lzitong01-wq/danzhu-game/releases/latest)**
+**网页版（推荐）**：在 itch.io 直接打开即玩 —— [Game Off 2026 参赛页](https://itch.io/jam/game-off-2026)
+
+**Android**：[下载 APK](https://github.com/lzitong01-wq/danzhu-game/releases/latest)
 
 > 安装包始终以 Release 里的最新 APK 为准。当前源码与 APK 版本一致，均为 v1.12.0。
 
@@ -118,13 +135,35 @@ APK 作为 Release 附件发布，不在仓库内——构建产物入库会让�
 
 ## 操作
 
+游戏会自动识别输入方式：**首次用鼠标/键盘就按 PC 操作，首次用触摸就按手机操作**（手机才显示虚拟摇杆）。
+
+### PC / Web
+
 | 操作 | 说明 |
 | --- | --- |
-| 走廊摇杆拖动 / A·D / ←·→ | 移动，走到门边进房间 |
-| 走廊「行囊」 | 查看 / 勾选局外弹珠与卡牌 |
+| `A`·`D` 或 `←`·`→` | 走廊移动 |
+| `F` | 交互：靠近 NPC / 门时进房，对话中推进打字机 |
+| 鼠标左键 | 点按钮、拖动装备与弹珠 |
+| **按住左侧弹簧** | 蓄力（力度条摆动 + 虚线轨迹预判），松手向右发射 |
+| `Shift` 键 / 右侧 SHIFT 按钮 | **反转重力**：弹珠改为上浮，再按恢复下落 |
+| `II`（左上角） | 暂停：继续 / 本局重新开始 / 退出到主菜单 / 放弃本局 |
+
+### 手机
+
+| 操作 | 说明 |
+| --- | --- |
+| 左下虚拟摇杆 | 走廊移动 |
+| 「交互」按钮 | 靠近 NPC / 门时进房 |
+| 按住左侧弹簧 | 蓄力发射 |
+| 右侧 SHIFT 按钮 | 反转重力 |
+| 左上 `II` | 暂停 |
+
+### 通用操作
+
+| 操作 | 说明 |
+| --- | --- |
 | 「购买」 | 准备阶段购买道具 / 卡牌 |
-| 「开始试炼」/ ❌ | 弹出双倍注对话框，选择后进入发射 |
-| 按住右下弹簧 | 蓄力（力度来回摆动，看轨迹预判），松手发射 |
+| 「开始试炼」/ 右上 `×` | 弹出双倍注对话框，选择后进入发射 |
 | 长按 ⑦ 装备拖到立柱 | 反射器 / 粘性器生效 |
 | 长按 ⑦ 卡牌拖到 ③ 弹珠灯 | 该弹珠获得卡牌效果（灯变红 + 卡名） |
 | 短按 ⑦ 待使用道具 | 查看卡牌详情 |
@@ -136,39 +175,48 @@ APK 作为 Release 附件发布，不在仓库内——构建产物入库会让�
 ## 项目结构
 
 ```
-project.godot               # Godot 工程配置（主场景、Autoload、分辨率）
-export_presets.cfg          # Android 导出预设
+project.godot               # Godot 工程配置（主场景、Autoload、分辨率、输入）
+export_presets.cfg          # 导出预设：Android / Web（多线程）/ WebPreview（单线程）
 icon.png / icon.svg         # 应用图标
 
 scripts/
   autoload/
-    game_state.gd           # 全局状态：弹珠槽 / 卡牌 / 随机框 / 行囊 / 双倍注 / 引导
-    audio.gd                # 8bit BGM 与音效管理器
+    game_state.gd           # 全局状态：弹珠槽 / 卡牌 / 随机框 / 行囊 / 双倍注 / 引导 / 存档
+    audio.gd                # BGM 与音效管理器
   core/
-    fate_config.gd          # P1 布局常量、5 种立柱、随机框池、卡牌、双倍注、引导文案
-  gameplay/                 # 弹珠、台面、立柱、发射器、守命者、结算、像素绘制工具(px.gd)
+    fate_config.gd          # 布局常量、5 种立柱、随机框池、卡牌、目标分、文案
+  gameplay/                 # 弹珠、台面、立柱、发射器、守命者、结算、像素绘制(px.gd)
   corridor/                 # 像素走廊、虚拟摇杆、玩家、行囊入口
   ui/                       # 像素主题、主菜单、HUD、准备阶段、行囊面板、引导、结算
 
 scenes/
-  main_menu.tscn  corridor.tscn  game.tscn
-  ui/  hud / prep / meta_panel / tutorial / result
+  main_menu.tscn  corridor.tscn  game.tscn  tutorial_hall.tscn  splash.tscn
+  ui/  hud / prep / meta_panel / character_panel / tutorial / result
 
 assets/
-  art/                      # 像素美术（含引导小手 ui_hand.png）
-  audio/                    # 8bit BGM 5 首（OGG）+ 13 个音效（WAV）
-  fonts/                    # 中文标题体与正文体
+  art/                      # 像素美术（立柱、弹珠、道具、角色、引导小手）
+  audio/
+    bgm/demo.mp3            # 主 BGM（菜单 / 走廊 / 关卡共用）
+    sfx/                    # 16 个音效（WAV）
+  fonts/                    # 中文标题体（楷体）与正文体（黑体），已预加载 CJK 字形
   ui/                       # UI 贴图
 
 tools/
+  check_glyphs.gd           # 字体缺字检查：扫描源码字符，报出字体没有的字形
   gen_art.py                # 像素美术生成脚本
   gen_audio.py              # chiptune 音频生成脚本
   gen_icon.py               # 图标生成脚本
   build_apk.ps1             # 一键构建 APK
-  qa_*.gd                   # 平衡性 / 音频 / 截图 自测脚本
+  legacy/                   # 历史版本的 QA 自测脚本（qa_shots* / qa_state_*）
 
-docs/                       # 设计文档、验收契约、各版本截图
-build/                      # 构建日志与导出说明（APK 本身不入库）
+docs/
+  DESIGN.md                 # 设计文档
+  CONTRACT*.md              # 各版本开发契约（需求 → 实现的对应关系）
+  README.md                 # 完整验收说明
+  screenshots_v113/         # 当前版本实机截图
+  archive/                  # 历史版本截图（v1.0 ~ v1.12，每版含联系表）
+
+build/                      # 构建产物与日志（已 gitignore，不入库）
 ```
 
 ---
@@ -178,12 +226,15 @@ build/                      # 构建日志与导出说明（APK 本身不入库�
 | 文件 | 内容 |
 | --- | --- |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | 世界观、核心玩法、关卡数值、肉鸽元素设计 |
-| [`docs/README.md`](docs/README.md) | v1.12 完整验收说明：改动清单、布局坐标表、操作、自测结果 |
+| [`docs/README.md`](docs/README.md) | 完整验收说明：改动清单、布局坐标表、操作、自测结果 |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) ~ [`CONTRACT_V9.md`](docs/CONTRACT_V9.md) | 各版本开发契约（需求 → 实现的对应关系） |
+| [`docs/ITCH_PAGE.md`](docs/ITCH_PAGE.md) | itch.io 页面文案、封面与截图清单、提交前检查 |
 | [`build/RELEASE_EXPORT.md`](build/RELEASE_EXPORT.md) | Android 导出与签名流程 |
-| [`docs/screenshots_v112/`](docs/screenshots_v112/) | v1.12 实机截图（含联系表） |
+| [`docs/screenshots_v113/`](docs/screenshots_v113/) | v1.13 实机截图（主菜单 / 台面 / 发射 / 重力反转） |
+| [`docs/itch_cover_630.png`](docs/itch_cover_630.png) | itch.io 封面图（630×500） |
+| [`tools/check_glyphs.gd`](tools/check_glyphs.gd) | 字体缺字检查脚本（改文案后必跑） |
 
-历史版本截图在 `docs/screenshots/`、各 `screenshots_v11` ~ `v111/`。
+历史版本截图归档在 [`docs/archive/`](docs/archive/)，v1.0 ~ v1.12 每版含一张联系表与单张截图。
 
 ---
 

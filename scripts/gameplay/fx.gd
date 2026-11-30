@@ -115,8 +115,11 @@ func popup(text: String, pos: Vector2, color: Color = Color(1.0, 1.0, 1.0), size
 	label.add_theme_font_override("font", ui_font())
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
-	label.add_theme_constant_override("outline_size", 6)
+	# v1.13：Web 端字体描边会导致图集生成失败（整段变方框），改用阴影
+	label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	label.add_theme_constant_override("shadow_offset_x", 2)
+	label.add_theme_constant_override("shadow_offset_y", 2)
+	label.add_theme_constant_override("shadow_outline_size", 0)
 	label.size = Vector2(320.0, 52.0)
 	label.position = pos - Vector2(160.0, 26.0)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE

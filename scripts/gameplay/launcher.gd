@@ -1,7 +1,7 @@
 extends Node2D
 ## 左侧弹簧发射器（v1.13，像素风）：安装在台面左侧中央 (662,408)，水平偏下向右发射。
 ## 蓄力改为 0→1→0→1 的三角波来回摆动（单程约 CHARGE_TIME），松手取当前力度。
-## 蓄力时在 ⑥ 区域绘制虚线轨迹预判（像素点）：沿轨道上行 + 出导流口后的抛物线落点。
+## 蓄力时绘制虚线轨迹预判（像素点）：从发射点向右的抛物线，随重力方向翻转。
 
 signal launch_requested(power_t: float)
 
@@ -17,8 +17,9 @@ var _fx = null
 var _font: Font = null
 
 const HIT_RADIUS := 90.0
-## v1.13：发射点移到台面左侧中央，力度条竖在弹簧左侧，避免压住立柱
-const BAR_X := -30.0
+## v1.13：力度条竖在弹簧右侧的发射通道内（世界 x≈690~696），
+## 放左侧会被 HUD 道具库面板（到 632）盖住。
+const BAR_X := 28.0
 const BAR_BOTTOM := 74.0
 const BAR_LENGTH := 150.0
 
@@ -129,6 +130,12 @@ func _draw() -> void:
 	PX.disc(self, Vector2(0.0, 6.0), 22.0, Color(0.07, 0.05, 0.12, 0.95))
 	PX.disc(self, Vector2(0.0, 4.0), 16.0, Color(0.14, 0.11, 0.22, 0.98))
 	PX.ring(self, Vector2(0.0, 4.0), 20.0, Color(0.36, 0.30, 0.55, 0.9), 1)
+	# v1.13：发射点外圈金色环 + 向右箭头，让台面左侧的发射器更容易被找到
+	if not locked:
+		var hint_color := Color(0.91, 0.76, 0.42, 0.45)
+		PX.ring(self, Vector2(0.0, 4.0), 29.0, hint_color, 2)
+		PX.rect(self, Rect2(32.0, 1.0, 26.0, 6.0), hint_color)
+		PX.rect(self, Rect2(54.0, -4.0, 6.0, 16.0), hint_color)
 	# 弹簧线圈：4px 方块横杆
 	for i in 3:
 		var y := -8.0 - float(i) * 8.0

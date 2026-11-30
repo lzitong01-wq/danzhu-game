@@ -222,10 +222,8 @@ static func title(text: String, font_size: int = 56, color = null) -> Label:
 	lbl.add_theme_font_override("font", title_font())
 	lbl.add_theme_font_size_override("font_size", maxi(8, int(font_size)))
 	lbl.add_theme_color_override("font_color", c)
-	lbl.add_theme_color_override("font_outline_color",
-			Color(FateConfig.COLOR_VOID.r, FateConfig.COLOR_VOID.g,
-			FateConfig.COLOR_VOID.b, 0.95))
-	lbl.add_theme_constant_override("outline_size", 2)
+	# v1.13：描边在 Web 端会渲染成方框，仅保留阴影
+
 	lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.55))
 	lbl.add_theme_constant_override("shadow_offset_x", 2)
 	lbl.add_theme_constant_override("shadow_offset_y", 2)

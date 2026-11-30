@@ -73,10 +73,10 @@ func _build_walls() -> void:
 	walls.name = "Walls"
 	walls.collision_layer = 1
 	walls.collision_mask = 1
-	# 台面左墙（内表面 x=640，y 112..704）
-	_add_box_shape(walls, Vector2(632.0, 408.0), Vector2(16.0, 592.0))
-	# 顶墙（内表面 y=112，覆盖到轨道右侧）
-	_add_box_shape(walls, Vector2(962.0, 104.0), Vector2(644.0, 16.0))
+	# 台面左墙（内表面 x=496，y 112..704）
+	_add_box_shape(walls, Vector2(488.0, 408.0), Vector2(16.0, 592.0))
+	# 顶墙（内表面 y=112，覆盖整个台面宽度）
+	_add_box_shape(walls, Vector2(884.0, 104.0), Vector2(776.0, 16.0))
 	# v1.13（Game Off SHIFT）：发射点移到左侧中央、水平向右发射，
 	# 原右侧轨道的缺口不再需要，整段封死成右墙，避免球飞进轨道卡住。
 	_add_box_shape(walls, Vector2(1222.0, 408.0), Vector2(12.0, 592.0))
@@ -117,8 +117,14 @@ func _build_slot_dividers() -> void:
 	dividers.name = "SlotDividers"
 	dividers.collision_layer = 1
 	dividers.collision_mask = 1
+	var half := FateConfig.SLOT_H * 0.5
 	for x in _slot_boundaries():
-		_add_box_shape(dividers, Vector2(x, 656.0), Vector2(8.0, 80.0))
+		# 底部槽位分隔
+		_add_box_shape(dividers, Vector2(x, FateConfig.SLOT_RECT.position.y + half),
+			Vector2(8.0, FateConfig.SLOT_H))
+		# 顶部槽位分隔（v1.13 上下对称）
+		_add_box_shape(dividers, Vector2(x, FateConfig.SLOT_RECT_TOP.position.y + half),
+			Vector2(8.0, FateConfig.SLOT_H))
 	add_child(dividers)
 
 func _add_box_shape(body: StaticBody2D, center: Vector2, box_size: Vector2) -> void:
@@ -318,9 +324,14 @@ func _roll_peg_type() -> int:
 	return FateConfig.PEG_TYPE_NORMAL
 
 func _build_slots() -> void:
-	var rect := FateConfig.SLOT_RECT
+	# v1.13：上下对称，各 6 格；同一列共用同一份随机倍率/奖励
+	_build_slot_row(FateConfig.SLOT_RECT)
+	_build_slot_row(FateConfig.SLOT_RECT_TOP)
+
+func _build_slot_row(rect: Rect2) -> void:
+	var n := FateConfig.SLOT_WEIGHTS.size()
 	var x := rect.position.x
-	for i in FateConfig.SLOT_WEIGHTS.size():
+	for i in n:
 		var width: float = rect.size.x * float(FateConfig.SLOT_WEIGHTS[i])
 		var slot_rect := Rect2(x, rect.position.y, width, rect.size.y)
 		x += width
@@ -333,9 +344,11 @@ func _build_slots() -> void:
 		slot.position = slot_rect.position + slot_rect.size * 0.5
 		# 最外侧槽位的碰撞区延伸到左右挡墙，避免贴墙落下时从 16px 边缝坠空
 		if i == 0:
-			slot.collision_rect = Rect2(FateConfig.BOARD_LEFT, slot_rect.position.y, slot_rect.position.x + slot_rect.size.x - FateConfig.BOARD_LEFT, slot_rect.size.y)
-		elif i == FateConfig.SLOT_WEIGHTS.size() - 1:
-			slot.collision_rect = Rect2(slot_rect.position.x, slot_rect.position.y, FateConfig.RAIL_LEFT - slot_rect.position.x, slot_rect.size.y)
+			slot.collision_rect = Rect2(FateConfig.BOARD_LEFT, slot_rect.position.y,
+				slot_rect.position.x + slot_rect.size.x - FateConfig.BOARD_LEFT, slot_rect.size.y)
+		elif i == n - 1:
+			slot.collision_rect = Rect2(slot_rect.position.x, slot_rect.position.y,
+				FateConfig.RAIL_LEFT - slot_rect.position.x, slot_rect.size.y)
 		add_child(slot)
 		slots.append(slot)
 		slot.connect("ball_entered", Callable(self, "_on_slot_ball_entered").bind(slot))
@@ -445,6 +458,10 @@ func _draw() -> void:
 		var pb: Vector2 = pair[1]
 		PX.stair_line(self, pa, pb, Color(0.43, 0.88, 0.69, 0.16), 4.0)
 		PX.stair_line(self, pa, pb, Color(0.43, 0.88, 0.69, 0.75), 2.0)
-	# 槽位分界
+	# 槽位分界（上下两套）
+	var div_color := Color(0.42, 0.34, 0.66, 0.7)
 	for x in _slot_boundaries():
-		PX.stair_line(self, Vector2(x, FateConfig.SLOT_TOP), Vector2(x, FateConfig.SLOT_TOP + 84.0), Color(0.42, 0.34, 0.66, 0.7), 4.0)
+		PX.stair_line(self, Vector2(x, FateConfig.SLOT_RECT.position.y),
+			Vector2(x, FateConfig.SLOT_RECT.position.y + FateConfig.SLOT_H), div_color, 4.0)
+		PX.stair_line(self, Vector2(x, FateConfig.SLOT_RECT_TOP.position.y),
+			Vector2(x, FateConfig.SLOT_RECT_TOP.position.y + FateConfig.SLOT_H), div_color, 4.0)

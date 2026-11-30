@@ -11,28 +11,28 @@ const GAME_VERSION := "1.13.0"
 # ---------------- 屏幕 ----------------
 const VIEW_SIZE := Vector2(1280, 720)
 
-# ---------------- P1 布局 ----------------
+# ---------------- P1 布局（v1.13：HUD 收窄 + 台面加宽 + 上下对称槽位） ----------------
 const HUD_H := 104.0
 const HUD_CELL_SCORE := Rect2(8.0, 8.0, 368.0, 88.0)     # ①
 const HUD_CELL_COIN := Rect2(392.0, 8.0, 392.0, 88.0)     # ②
 const HUD_CELL_BALL := Rect2(800.0, 8.0, 472.0, 88.0)     # ③
-const ITEM_AREA := Rect2(8.0, 112.0, 624.0, 344.0)        # ⑦
-const LIBRARY_AREA := Rect2(8.0, 464.0, 624.0, 248.0)     # ⑧
-const CLOSE_RECT := Rect2(1216.0, 112.0, 56.0, 64.0)      # ⑥ ❌
+const ITEM_AREA := Rect2(8.0, 112.0, 472.0, 320.0)        # ⑦
+const LIBRARY_AREA := Rect2(8.0, 440.0, 472.0, 272.0)     # ⑧
+const CLOSE_RECT := Rect2(1216.0, 112.0, 56.0, 64.0)      # ⑥ ×
 
 # ---------------- 弹珠台（左侧弹簧发射，v1.13 SHIFT） ----------------
-const BOARD_LEFT := 640.0
+const BOARD_LEFT := 496.0
 const BOARD_RIGHT := 1216.0
 const BOARD_TOP := 112.0
 ## v1.4：右端与轨道之间留出 40px 通道，避免最右柱与边界太紧卡球
 ## v1.13：立柱区右移并加宽加高，左侧让出 60px 竖直发射通道（x 640~700）；
 ## 另在发射高度处把相邻两行向外推挤，形成约 100px 的水平通道（见 board._build_pegs）。
-const PEG_AREA := Rect2(700.0, 168.0, 496.0, 430.0)       # ⑤
+const PEG_AREA := Rect2(536.0, 192.0, 657.0, 432.0)       # ⑤
 ## 发射通道半高：行中心距发射点小于此值的行，向外推挤
-const LAUNCH_LANE_HALF := 45.0
+const LAUNCH_LANE_HALF := 42.0
 ## 推挤距离
-const LAUNCH_LANE_PUSH := 22.0
-const PEG_COLS := 6
+const LAUNCH_LANE_PUSH := 30.0
+const PEG_COLS := 8
 const PEG_ROWS := 7
 const PEG_RADIUS := 11.0
 const PEG_ROW_OFFSET_RATIO := 0.5
@@ -62,13 +62,14 @@ const RAIL_BOTTOM := 704.0
 const DEFLECTOR_A := Vector2(1216.0, 140.0)
 const DEFLECTOR_B := Vector2(1272.0, 196.0)
 ## v1.13（Game Off 2026 · SHIFT）：发射点移到台面左侧竖排中央，水平向右发射
-const LAUNCH_POS := Vector2(662.0, 408.0)
+const LAUNCH_POS := Vector2(516.0, 408.0)
 const LAUNCH_ANGLE_DEG := 0.0
-## 水平偏下发射（约 14°），台面宽 576px：320~680 覆盖「贴地滚落」到「打到右墙」
-const LAUNCH_POWER_MIN := 320.0
-const LAUNCH_POWER_MAX := 680.0
-## 发射时的向下分量比例：轻微下压（约 6°），先沿水平通道飞再自然下坠
-const LAUNCH_DOWN_RATIO := 0.10
+## 水平发射，台面宽 576px。v1.13 平衡：下限从 320 提到 420，
+## 避免轻力度球飞不到立柱区就掉进虚空（实测 0.2 力度得 0 分）。
+const LAUNCH_POWER_MIN := 420.0
+const LAUNCH_POWER_MAX := 700.0
+## 水平发射：出膛速度纯向右（vy=0），靠重力自然下坠
+const LAUNCH_DOWN_RATIO := 0.0
 const CHARGE_TIME := 1.05
 ## 重力方向：Shift 切换，1=向下 -1=向上（只影响下落方向，不影响得分规则）
 const GRAVITY_DOWN := 1.0
@@ -78,10 +79,16 @@ const GATE_RECT := Rect2(1216.0, 140.0, 56.0, 110.0)
 const GUARD_X := 1150.0
 const GUARD_Y := 400.0
 
-## 底部槽位（位置固定、内容每局随机）
-const SLOT_TOP := 616.0
-const SLOT_RECT := Rect2(656.0, 616.0, 544.0, 88.0)
+## v1.13：上下对称槽位（各 6 格）。上下同一列共用同一份随机倍率/奖励，
+## 玩家可用 SHIFT 选择让弹珠从上口还是下口落入。
+const SLOT_H := 80.0
+const SLOT_TOP := 624.0
+const SLOT_RECT := Rect2(512.0, 624.0, 688.0, 80.0)        # 底部
+const SLOT_RECT_TOP := Rect2(512.0, 112.0, 688.0, 80.0)    # 顶部
 const SLOT_WEIGHTS: Array[float] = [0.17, 0.17, 0.165, 0.165, 0.165, 0.165]
+## 注意：此表为早期设计遗留，**当前未被任何代码引用**。
+## 实际槽位倍率由 GameState.roll_pocket_configs() 从 POCKET_MULT_POOL 每局随机抽取，
+## SLOT_NAMES 只是固定标签，与倍率无关（原版设计即如此）。
 const SLOT_MULTIPLIERS: Array[float] = [3.0, 1.5, 1.0, 0.0, 1.0, 1.5]
 const SLOT_NAMES: Array[String] = ["逆命·三倍", "偏转·壹", "顺流", "虚空裂隙", "顺流", "偏转·贰"]
 const POCKET_MULT_POOL: Array[Dictionary] = [
@@ -198,7 +205,9 @@ const LEVEL_NAMES: Array[String] = [
 	"微光之径", "回风之廊", "因果回响", "命核共鸣", "裂隙侵蚀",
 	"守命低语", "命运重压", "万流归宗", "倒戈止逆", "命源再现",
 ]
-const LEVEL_TARGETS: Array[int] = [57, 63, 70, 78, 86, 94, 105, 110, 120, 149]
+## v1.13 平衡：左侧水平发射后实测「力度 0.5」约 18 分/球、5 球 90 分。
+## 目标按 85 起、逐关 +10 递增，纯操作可过前几关，后期需靠道具/卡牌/双倍注。
+const LEVEL_TARGETS: Array[int] = [70, 78, 86, 94, 102, 110, 120, 130, 142, 160]
 ## 关卡 buff（effect 字段供 gameplay/GameState 读取）
 const LEVEL_BUFFS: Array[Dictionary] = [
 	{"id": "micro_light", "name": "命运微光", "type": "buff", "desc": "弹珠基础分+1", "base_bonus": 1},
@@ -359,8 +368,6 @@ const NPC_W_LABEL := "W"
 const NPC_INTERACT_RADIUS := 90.0
 ## 关卡文案逐字速度（秒/字）
 const STORY_TYPE_SPEED := 0.045
-## 个人信息图标（右上角，若使用）
-const PERSONAL_ICON_PATH := "res://assets/art/personal_icon.png"
 
 ## 弹珠说明（详情弹窗：基础得分 / 获取方式 / 文案）
 const BALL_BASE_DESC: Array[String] = ["5", "10", "20"]

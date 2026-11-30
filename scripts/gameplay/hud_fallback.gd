@@ -1,7 +1,7 @@
 extends Control
 ## HUD 兜底版本 v1.1：仅当 res://scenes/ui/hud.tscn 缺失或接口不匹配时使用。
 ## 按 CONTRACT_V2 第 5 节实现 P1 简化布局：
-##   ① 目标分/当前分  ② 金币  ③ 弹珠灯  ⑥ ❌ 关闭  ⑦ 商店/待用道具  ⑧ 弹珠库
+##   ① 目标分/当前分  ② 金币  ③ 弹珠灯  ⑥ × 关闭  ⑦ 商店/待用道具  ⑧ 弹珠库
 ## 接口与真实 HUD 一致：
 ##   signal shop_closed / exit_pressed / equip_requested(item_id, screen_pos)
 ##   set_game(game) / refresh() / set_phase(phase) / open_shop(level, offers)
@@ -128,9 +128,9 @@ func _build_static_ui() -> void:
 	_synth_source_btn.add_theme_font_size_override("font_size", 17)
 	_synth_source_btn.pressed.connect(_on_synth_source_pressed)
 	add_child(_synth_source_btn)
-	# ⑥ ❌ 关闭道具界面
+	# ⑥ × 关闭道具界面
 	_close_btn = Button.new()
-	_close_btn.text = "❌"
+	_close_btn.text = "×"
 	_close_btn.position = FateConfig.CLOSE_RECT.position
 	_close_btn.size = FateConfig.CLOSE_RECT.size
 	_close_btn.add_theme_font_size_override("font_size", 26)
@@ -161,7 +161,7 @@ func _make_label(pos: Vector2, box_size: Vector2, font_size: int, color: Color) 
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.8))
-	label.add_theme_constant_override("outline_size", 4)
+	label.add_theme_constant_override("shadow_outline_size", 0)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(label)
 	return label
@@ -217,7 +217,7 @@ func popup_score(value: int, world_pos: Vector2) -> void:
 	label.add_theme_font_size_override("font_size", 30)
 	label.add_theme_color_override("font_color", FateConfig.COLOR_GOLD)
 	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
-	label.add_theme_constant_override("outline_size", 5)
+	label.add_theme_constant_override("shadow_outline_size", 0)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(label)
 	var tween := create_tween()
@@ -277,7 +277,7 @@ func _rebuild_lamps() -> void:
 		else:
 			match int(slot.get("type", 0)):
 				FateConfig.BALL_TYPE_SOURCE:
-					label.text = "✦"
+					label.text = "◆"
 					label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
 					label.add_theme_font_size_override("font_size", 34)
 				FateConfig.BALL_TYPE_CORE:

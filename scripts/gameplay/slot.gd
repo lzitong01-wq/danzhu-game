@@ -95,9 +95,10 @@ func _draw() -> void:
 	var font := _font
 	if font == null:
 		font = ThemeDB.fallback_font
-	var baseline := -half.y + size.y * 0.40
-	draw_string(font, Vector2(-half.x, baseline), _mult_text(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 26, text_color)
+	# v1.13：槽位高度 88→80，字号与行距同步压缩，避免三行文字重叠
+	var baseline := -half.y + size.y * 0.36
+	draw_string(font, Vector2(-half.x, baseline), _mult_text(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, text_color)
 	var name := FateConfig.SLOT_NAMES[clampi(slot_index, 0, FateConfig.SLOT_NAMES.size() - 1)]
-	draw_string(font, Vector2(-half.x, baseline + 22.0), name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(edge.r, edge.g, edge.b, 0.75))
+	draw_string(font, Vector2(-half.x, baseline + 18.0), name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, Color(edge.r, edge.g, edge.b, 0.75))
 	if bonus_text != "":
-		draw_string(font, Vector2(-half.x, half.y - 10.0), bonus_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, FateConfig.COLOR_GOLD)
+		draw_string(font, Vector2(-half.x, half.y - 8.0), bonus_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, FateConfig.COLOR_GOLD)

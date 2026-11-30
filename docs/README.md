@@ -18,7 +18,7 @@
 | 包名 / 版本 | `com.fatezhuzhu.game` / versionCode 1 · versionName 1.0（内部 v1.12.0） |
 | SDK / 架构 / 方向 | minSdk 24 · targetSdk 36 / arm64-v8a / landscape |
 | 签名 | debug keystore，apksigner `Verifies`（v2 + v3） |
-| 截图 | `docs/screenshots_v112/`（含 `v112_contact_sheet.png`） |
+| 截图 | `docs/archive/screenshots_v112/`（含 `v112_contact_sheet.png`） |
 
 ## 〇、v1.12 变动（可见发射轨迹 / 立柱岔开 / demo 风格音效 / 真脚步）
 

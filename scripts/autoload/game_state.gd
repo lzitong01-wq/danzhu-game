@@ -393,12 +393,12 @@ func mark_tutorial_seen() -> void:
 
 ## 3 普通 → 1 进阶（90%）；每关最多 2 次
 func synthesize_core() -> Dictionary:
-	if synth_used:
-		return {"ok": false, "reason": "本关已合成过"}
+	# v1.13：统一用次数判断（synth_used 是等价的旧标记，仅保留给 HUD 显示）
+	if synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL:
+		return {"ok": false, "reason": "本关合成次数已用尽（%d/%d）" % [
+			synth_used_count, FateConfig.MAX_SYNTH_PER_LEVEL]}
 	if library_normal < FateConfig.SYNTH_CORE_COST:
 		return {"ok": false, "reason": "命运琉璃珠不足3颗"}
-	if synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL:
-		return {'ok': false, 'reason': '本关合成次数已用尽'}
 	library_normal -= FateConfig.SYNTH_CORE_COST
 	synth_used_count += 1
 	synth_used = synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL
@@ -413,12 +413,11 @@ func synthesize_core() -> Dictionary:
 
 ## 3 进阶 → 1 高阶（60%）；每关最多 2 次
 func synthesize_source() -> Dictionary:
-	if synth_used:
-		return {"ok": false, "reason": "本关已合成过"}
+	if synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL:
+		return {"ok": false, "reason": "本关合成次数已用尽（%d/%d）" % [
+			synth_used_count, FateConfig.MAX_SYNTH_PER_LEVEL]}
 	if library_advanced < FateConfig.SYNTH_SOURCE_COST:
 		return {"ok": false, "reason": "命核琉璃珠不足3颗"}
-	if synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL:
-		return {'ok': false, 'reason': '本关合成次数已用尽'}
 	library_advanced -= FateConfig.SYNTH_SOURCE_COST
 	synth_used_count += 1
 	synth_used = synth_used_count >= FateConfig.MAX_SYNTH_PER_LEVEL

@@ -21,6 +21,10 @@ const ACTION_BTN_RECT := Rect2(880.0, 430.0, 230.0, 68.0)
 var player = null
 var camera: Camera2D = null
 var joystick = null
+## v1.13：是否有触摸屏（决定显示摇杆还是键盘提示）
+var _touch_mode := false
+## 是否已由首次输入确定操作模式
+var _input_decided := false
 
 var _ui_layer: CanvasLayer = null
 var _hint_label: Label = null
@@ -103,10 +107,15 @@ func _process(delta: float) -> void:
 		_animate_npcs()
 		queue_redraw()
 		return
-	# 移动：虚拟摇杆（触屏），角色内部做加速度/摩擦与帧动画
+	# 移动：虚拟摇杆（触屏）+ 键盘 A/D 或 ←/→（PC / Web）
 	var dir := 0.0
 	if joystick != null:
 		dir = clampf(float(joystick.vector.x), -1.0, 1.0)
+	if absf(dir) < 0.01:
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+			dir = -1.0
+		elif Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			dir = 1.0
 	player.update_motion(dir, delta)
 	var new_x: float = player.position.x + player.get_speed() * delta
 	var clamped_x: float = clampf(new_x, 0.0, FateConfig.CORRIDOR_LENGTH)
@@ -127,6 +136,7 @@ func _process(delta: float) -> void:
 
 func _load_assets() -> void:
 	_font = _load_font()
+	_prewarm_font_glyphs()
 	var bg_path := "res://assets/art/bg_corridor.png"
 	if ResourceLoader.exists(bg_path):
 		var bg = load(bg_path)
@@ -419,9 +429,11 @@ void fragment() {
 	_story_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_story_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_story_label.add_theme_font_size_override("font_size", 22)
+	# v1.13：直接指定字体（不依赖 theme 继承），并移除描边——
+	# 描边需要额外生成字形变体，Web 端会渲染成方框。
+	if _font != null:
+		_story_label.add_theme_font_override("font", _font)
 	_story_label.add_theme_color_override("font_color", Color(0.96, 0.94, 1.0))
-	_story_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.8))
-	_story_label.add_theme_constant_override("outline_size", 3)
 	_story_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dialog_root.add_child(_story_label)
 	# 文字播完后出现在界面中间偏右
@@ -429,6 +441,8 @@ void fragment() {
 	_dialog_enter_btn.text = "进入试炼"
 	_dialog_enter_btn.position = ACTION_BTN_RECT.position
 	_dialog_enter_btn.size = ACTION_BTN_RECT.size
+	if _font != null:
+		_dialog_enter_btn.add_theme_font_override("font", _font)
 	_dialog_enter_btn.add_theme_font_size_override("font_size", 24)
 	_dialog_enter_btn.visible = false
 	_dialog_enter_btn.pressed.connect(_on_dialog_enter_pressed)
@@ -439,6 +453,8 @@ void fragment() {
 	_dialog_click_hint.position = Vector2(700.0, 610.0)
 	_dialog_click_hint.size = Vector2(360.0, 28.0)
 	_dialog_click_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _font != null:
+		_dialog_click_hint.add_theme_font_override("font", _font)
 	_dialog_click_hint.add_theme_font_size_override("font_size", 16)
 	_dialog_click_hint.add_theme_color_override("font_color", FateConfig.COLOR_TEXT_DIM)
 	_dialog_click_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -448,6 +464,26 @@ func get_npc_position(index: int) -> Vector2:
 	if index < 0 or index >= _npcs.size():
 		return Vector2.ZERO
 	return _npcs[index]
+
+## v1.13：Web 端字体图集是动态扩展的，打字机逐字显示时会生成失败（显示方框）。
+## 用一个隐藏 Label 一次性渲染全部对话文本，把所有字形提前生成到图集里。
+func _prewarm_font_glyphs() -> void:
+	if _font == null:
+		return
+	var lbl := Label.new()
+	lbl.visible = false
+	lbl.add_theme_font_override("font", _font)
+	lbl.add_theme_font_size_override("font_size", 22)
+	var all := ""
+	for line in FateConfig.LEVEL_STORY_LINES:
+		all += String(line)
+	all += FateConfig.FAILURE_STORY_LINE
+	all += FateConfig.STORY_OPENING
+	for line in FateConfig.STORY_LINES:
+		all += String(line)
+	lbl.text = all
+	add_child(lbl)
+	print("[FontPrewarm] 预渲染 %d 字" % all.length())
 
 func _load_font() -> Font:
 	var candidates: Array = ["res://assets/fonts/FateBody.ttf", "res://assets/fonts/FateTitle.ttf"]
@@ -480,6 +516,27 @@ func _build_player_and_camera() -> void:
 	camera.position_smoothing_speed = 6.0
 	add_child(camera)
 	camera.make_current()
+
+## 首次输入决定操作模式：鼠标 → PC（无摇杆）；触摸 → 手机（显示摇杆）
+func _input(event: InputEvent) -> void:
+	if _input_decided:
+		return
+	if event is InputEventScreenTouch:
+		if (event as InputEventScreenTouch).pressed:
+			_set_touch_mode(true)
+	elif event is InputEventMouseButton:
+		if (event as InputEventMouseButton).pressed:
+			_set_touch_mode(false)
+
+func _set_touch_mode(is_touch: bool) -> void:
+	_touch_mode = is_touch
+	_input_decided = true
+	if joystick != null:
+		joystick.visible = is_touch
+		joystick.set_process_input(is_touch)
+	if _interact_btn != null:
+		_interact_btn.text = "交互" if is_touch else "F  交互"
+	print("[Corridor] 操作模式=", "触摸" if is_touch else "键鼠")
 
 func _build_ui() -> void:
 	_ui_layer = CanvasLayer.new()
@@ -528,12 +585,18 @@ func _build_ui() -> void:
 	_hint_label.add_theme_color_override("font_color", FateConfig.COLOR_TEXT_DIM)
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_hint_label)
-	# 摇杆
+	# v1.13：摇杆只在有触摸屏的设备显示；PC/Web 用 A·D 或 ←·→ 行走
+	# v1.13：默认按「非触屏」处理（PC 优先，不显示摇杆）；
+	# 原生 Android / iOS 直接判定为触屏；Web 与桌面等首次输入再决定。
+	_touch_mode = OS.has_feature("mobile")
+	_input_decided = _touch_mode
 	joystick = JOYSTICK_SCRIPT.new()
+	joystick.visible = _touch_mode
+	joystick.set_process_input(_touch_mode)
 	root.add_child(joystick)
-	# 底部偏右：触屏「交互」键（靠近 NPC 时出现）
+	# 底部偏右：「交互」键（PC 端前面标 F 提示快捷键）
 	_interact_btn = Button.new()
-	_interact_btn.text = "交互"
+	_interact_btn.text = "交互" if _touch_mode else "F  交互"
 	_interact_btn.position = ACTION_BTN_RECT.position
 	_interact_btn.size = ACTION_BTN_RECT.size
 	_interact_btn.add_theme_font_size_override("font_size", 26)
@@ -594,7 +657,7 @@ func _update_door_interaction() -> void:
 		if near:
 			_hint_label.text = "点击「进入试炼」进入第%d间「%s」" % [index + 1, GameState.get_level_name()]
 		else:
-			_hint_label.text = "摇杆移动 · 靠近 NPC 或门时点击「交互」"
+			_hint_label.text = ("摇杆移动 · 靠近 NPC 或门时点击「交互」" if _touch_mode else "A / D 或 ← / → 移动 · 靠近 NPC 或门时按 F")
 
 func _enter_room() -> void:
 	if _entering:
@@ -889,6 +952,19 @@ func _notification(what: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _entering:
 		return
+	# v1.13：键盘 F —— 对话中推进打字机，否则交互（NPC 对话 / 进入房间）
+	if event is InputEventKey:
+		var k := event as InputEventKey
+		if k.pressed and not k.echo \
+				and (k.keycode == KEY_F or k.physical_keycode == KEY_F):
+			get_viewport().set_input_as_handled()
+			if _dialog_state != 0:
+				_on_dialog_click(null)
+			else:
+				_on_interact_pressed()
+				if _dialog_state == 0 and _enter_btn != null and _enter_btn.visible:
+					_enter_room()
+			return
 	var screen_pos := _pressed_screen_pos(event)
 	if screen_pos.x < 0.0:
 		return

@@ -187,7 +187,7 @@ func _build_header() -> Control:
 	coin_chip.add_child(UI.label("命核碎片", 15, FateConfig.COLOR_TEXT_DIM))
 	row.add_child(coin_chip)
 
-	var close_btn := UI.button("✕", 26, 52.0)
+	var close_btn := UI.button("×", 26, 52.0)
 	close_btn.custom_minimum_size = Vector2(52.0, 52.0)
 	close_btn.add_theme_color_override("font_color", FateConfig.COLOR_CRIMSON)
 	close_btn.pressed.connect(_on_start_requested)
@@ -329,7 +329,7 @@ func _build_footer() -> Control:
 	return box
 
 
-## 点击开始/❌ 后先弹「命运双倍注？」对话框。
+## 点击开始/× 后先弹「命运双倍注？」对话框。
 func _build_double_dialog() -> void:
 	_double_dialog = Control.new()
 	_double_dialog.mouse_filter = Control.MOUSE_FILTER_STOP

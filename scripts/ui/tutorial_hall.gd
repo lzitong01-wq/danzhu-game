@@ -62,20 +62,17 @@ func _ready() -> void:
 # ==================================================================
 
 func _build_pages() -> Array:
-	var rail_rect := Rect2(FateConfig.RAIL_LEFT, FateConfig.RAIL_TOP,
-			FateConfig.RAIL_RIGHT - FateConfig.RAIL_LEFT,
-			FateConfig.RAIL_BOTTOM - FateConfig.RAIL_TOP)
 	var pages: Array = [
 		{
 			"mode": "board",
 			"title": "① 目标分",
-			"desc": "每间房都有一个目标分（第 1 间 30 分，第 10 间 130 分）。在弹珠灯耗尽前把当前得分推到目标分，就能通过这一间。",
+			"desc": "每间房都有一个目标分（第 1 间 70 分，第 10 间 160 分）。在弹珠灯耗尽前把当前得分推到目标分，就能通过这一间。",
 			"focus": [FateConfig.HUD_CELL_SCORE, FateConfig.SLOT_RECT],
 			"legend": [
 				{"color": FateConfig.COLOR_GOLD, "name": "当前得分 / 目标分",
 					"desc": "显示在左上 ①"},
-				{"color": FateConfig.COLOR_JADE, "name": "底部槽位",
-					"desc": "×3 / ×1.5 / ×1 / 裂隙 / ×1 / ×1.5 决定本球得分倍率"},
+				{"color": FateConfig.COLOR_JADE, "name": "上下槽位",
+					"desc": "顶部与底部各 6 格，倍率每局随机；用 SHIFT 决定落哪边"},
 			],
 		},
 		{
@@ -106,18 +103,18 @@ func _build_pages() -> Array:
 			"mode": "board",
 			"title": "④ 弹簧发射",
 			"desc": "按住左侧弹簧蓄力（约 1 秒满力），松手向右发射；按 SHIFT 可反转重力，让弹珠上浮或下落。",
-			"focus": [rail_rect],
+			"focus": [FateConfig.LAUNCH_POS],
 			"legend": [
 				{"color": FateConfig.COLOR_JADE, "name": "蓄力",
 					"desc": "按得越久，发射力度越大"},
-				{"color": FateConfig.COLOR_GOLD, "name": "轨迹",
-					"desc": "轨道一次只容一球通过"},
+				{"color": FateConfig.COLOR_GOLD, "name": "轨迹预判",
+					"desc": "蓄力时显示虚线落点，随重力翻转"},
 			],
 		},
 		{
 			"mode": "board",
 			"title": "⑤ 立柱阵",
-			"desc": "台面上是 6×7 的立柱阵：弹珠撞到立柱就得分，五种立柱效果各不相同。",
+			"desc": "台面上是 8×7 的立柱阵：弹珠撞到立柱就得分，五种立柱效果各不相同。",
 			"focus": [FateConfig.PEG_AREA],
 			"legend": [
 				{"texture": "res://assets/art/peg_normal.png",
@@ -139,14 +136,14 @@ func _build_pages() -> Array:
 		},
 		{
 			"mode": "board",
-			"title": "⑥ 运动改变区",
-			"desc": "轨道顶端的缺口：弹珠射入台面后闸门会关闭，球不会逃回轨道；下一球发射时再打开。",
-			"focus": [FateConfig.GATE_RECT],
+			"title": "⑥ SHIFT 重力反转",
+			"desc": "按台面右侧的 SHIFT 按钮（PC 也可按 Shift 键）反转重力：弹珠改为上浮，再按一次恢复下落。顶部与底部槽位都能落球。",
+			"focus": [FateConfig.SLOT_RECT_TOP, FateConfig.SLOT_RECT],
 			"legend": [
-				{"color": FateConfig.COLOR_CRIMSON, "name": "闸门关闭",
-					"desc": "台面内的球只能在台面反弹"},
-				{"color": FateConfig.COLOR_JADE, "name": "闸门打开",
-					"desc": "发射瞬间放行，球进入台面"},
+				{"color": FateConfig.COLOR_VIOLET, "name": "重力向上",
+					"desc": "弹珠上浮，可落入顶部槽位"},
+				{"color": FateConfig.COLOR_JADE, "name": "重力向下",
+					"desc": "弹珠下落，可落到底部槽位"},
 			],
 		},
 		{
@@ -729,7 +726,7 @@ class HallBoard extends Control:
 			{"rect": FateConfig.SLOT_RECT, "color": FateConfig.COLOR_JADE,
 				"num": "", "label": "底部槽位"},
 			{"rect": FateConfig.CLOSE_RECT, "color": FateConfig.COLOR_CRIMSON,
-				"num": "❌", "label": ""},
+				"num": "×", "label": ""},
 		]
 
 	func _draw_region_base(reg: Dictionary, all_bright: bool) -> void:
@@ -782,10 +779,9 @@ class HallBoard extends Control:
 		var score_rect := _r(FateConfig.HUD_CELL_SCORE)
 		_text(score_rect.position + Vector2(10.0, 2.0), "目标分", 11,
 				FateConfig.COLOR_TEXT_DIM)
-		_text(score_rect.position + Vector2(56.0, 1.0), "0 / 30", 16,
+		_text(score_rect.position + Vector2(56.0, 1.0), "0 / 70", 16,
 				FateConfig.COLOR_GOLD)
-		_text(score_rect.position + Vector2(10.0, 22.0), "第 1 间 · 微光之径", 10,
-				FateConfig.COLOR_TEXT_DIM)
+		# v1.13：示意图缩放到约 0.31 倍，10 号小字只剩 3px 会糊成一团，故不再绘制关卡名
 		# 进度条（像素段）
 		var bar := Rect2(score_rect.position + Vector2(10.0, 40.0),
 				Vector2(120.0, 8.0))
@@ -965,21 +961,24 @@ class HallBoard extends Control:
 		draw_line(prev, prev + Vector2(-4.0, 12.0), color, width)
 
 	func _draw_slots() -> void:
-		var slots := _r(FateConfig.SLOT_RECT)
-		draw_rect(slots, Color(0.08, 0.065, 0.13, 0.96), true)
-		draw_rect(slots, Color(0.5, 0.42, 0.68, 0.9), false, 1.0)
-		var names := ["×3", "×1.5", "×1", "裂隙", "×1", "×1.5"]
-		var cell_w := slots.size.x / float(names.size())
-		for i in names.size():
-			var x := slots.position.x + i * cell_w
-			if i > 0:
-				draw_line(Vector2(x, slots.position.y),
-						Vector2(x, slots.end.y), Color(0.35, 0.28, 0.5), 1.0)
-			var tw := font.get_string_size(names[i], HORIZONTAL_ALIGNMENT_LEFT,
-					-1.0, 11).x
-			draw_string(font, Vector2(x + (cell_w - tw) * 0.5, slots.position.y + 31.0),
-					names[i], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11,
-					FateConfig.COLOR_TEXT_DIM if i != 3 else FateConfig.COLOR_CRIMSON)
+		# v1.13：上下对称槽位，各画一排
+		var names := ["×3", "×1.5", "×1", "虚空", "×1", "×1.5"]
+		for src in [FateConfig.SLOT_RECT, FateConfig.SLOT_RECT_TOP]:
+			var slots := _r(src)
+			draw_rect(slots, Color(0.08, 0.065, 0.13, 0.96), true)
+			draw_rect(slots, Color(0.5, 0.42, 0.68, 0.9), false, 1.0)
+			var cell_w := slots.size.x / float(names.size())
+			for i in names.size():
+				var x := slots.position.x + i * cell_w
+				if i > 0:
+					draw_line(Vector2(x, slots.position.y),
+							Vector2(x, slots.end.y), Color(0.35, 0.28, 0.5), 1.0)
+				var tw := font.get_string_size(names[i], HORIZONTAL_ALIGNMENT_LEFT,
+						-1.0, 11).x
+				draw_string(font, Vector2(x + (cell_w - tw) * 0.5,
+						slots.position.y + slots.size.y * 0.62),
+						names[i], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11,
+						FateConfig.COLOR_TEXT_DIM if i != 3 else FateConfig.COLOR_CRIMSON)
 
 	func _draw_close() -> void:
 		var rr := _r(FateConfig.CLOSE_RECT)

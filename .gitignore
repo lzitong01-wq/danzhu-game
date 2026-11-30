@@ -4,4 +4,6 @@
 
 # Web 构建产物（itch.io 上传用，不入库）
 build/web/
+build/web_preview/
+build/web_test/
 build/*.zip

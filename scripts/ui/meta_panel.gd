@@ -111,7 +111,7 @@ func _build_header() -> Control:
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(fill)
-	var close_btn := UI.button("✕", 26, 52.0)
+	var close_btn := UI.button("×", 26, 52.0)
 	close_btn.custom_minimum_size = Vector2(52.0, 52.0)
 	close_btn.add_theme_color_override("font_color", FateConfig.COLOR_CRIMSON)
 	close_btn.pressed.connect(_on_close)

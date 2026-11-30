@@ -29,8 +29,23 @@ oversampling=0.0
 Fallbacks=null
 fallbacks=[]
 Compress=null
-compress=true
-preload=[]
+compress=false
+preload=[{
+"chars": null,
+"end": 40959,
+"glyphs": null,
+"start": 19968
+}, {
+"chars": null,
+"end": 12351,
+"glyphs": null,
+"start": 12288
+}, {
+"chars": null,
+"end": 65519,
+"glyphs": null,
+"start": 65280
+}]
 language_support={}
 script_support={}
 opentype_features={}
