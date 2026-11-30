@@ -247,7 +247,7 @@ build/                      # 构建产物与日志（已 gitignore，不入库�
 | [`docs/itch_cover_630.png`](docs/itch_cover_630.png) | itch.io 封面图（630×500） |
 | [`tools/check_glyphs.gd`](tools/check_glyphs.gd) | 字体缺字检查脚本（改文案后必跑） |
 
-历史版本截图归档在 [`docs/archive/`](docs/archive/)，v1.0 ~ v1.12 每版含一张联系表与单张截图。
+> 历史版本截图（v1.0 ~ v1.12）已在 2026-11-30 清理，需要时可在 GitHub 提交历史里找回。
 
 ---
 

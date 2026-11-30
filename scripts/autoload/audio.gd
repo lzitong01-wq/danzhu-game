@@ -7,7 +7,8 @@ extends Node
 ## - SFX：8 路播放器池，支持音量偏移与音高变化（便于撞柱音随机化）。
 ## - 资源缺失时静默降级，绝不抛错；同一首 BGM 重复请求不会重启。
 ## - 音频文件由 tools/gen_audio.py 程序化合成：
-##   assets/audio/bgm/bgm_*.ogg（44.1kHz 立体声 OGG Vorbis，无缝循环）
+##   assets/audio/bgm/demo.mp3（主 BGM，菜单/走廊/关卡共用）
+##   assets/audio/bgm/bgm_victory.ogg / bgm_defeat.ogg（胜负短曲，单次播放）
 ##   assets/audio/sfx/sfx_*.wav（44.1kHz 单声道 16bit）
 
 const BGM_PATHS := {
