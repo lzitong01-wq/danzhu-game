@@ -1,132 +1,203 @@
-# Android APK 导出说明（？！珠珠！？ / Godot 4.6.3）
+# Android APK 导出说明
 
-> 本文件由构建工程师维护。当前已验证可产出可安装的 debug APK。
+> Godot 4.6.3 · 项目《！？珠珠？！》
+> 最后验证：2026-11-30，成功产出 **release 签名 APK**（v1.13.0）
 
-## 0. 当前产物（已验证）
+## 0. 当前产物
 
 | 项目 | 值 |
-|---|---|
-| APK | `build\zhuzhu-fate-debug.apk`（别名副本 `build\zhuzhu-fate.apk`，内容相同） |
-| 大小 | 47,109,668 字节（44.93 MB） |
+| --- | --- |
+| APK | `build/zhuzhu-fate.apk` |
+| 大小 | 42,945,269 字节（40.95 MB） |
+| SHA256 | `7adafe4bd87a361fd5014018bce01687e70cf1602d64d809bf631684fe002730` |
 | 包名 | `com.fatezhuzhu.game` |
-| versionCode / versionName | 1 / 1.0 |
-| minSdk / targetSdk（模板内置） | 24 / 36 |
-| native-code | arm64-v8a |
-| 横屏 | `android:screenOrientation=0`（landscape）+ uses-feature screen.landscape |
-| 签名 | debug keystore，APK Signature Scheme v2 + v3 通过（apksigner: Verifies） |
-| 启动 Activity | `com.godot.game.GodotAppLauncher`（activity-alias，MAIN/LAUNCHER） |
+| versionCode / versionName | 1130 / 1.13.0 |
+| 应用名 | ！？珠珠？！ |
+| minSdk / targetSdk | 24 / 36 |
+| 架构 | arm64-v8a（仅此一个） |
+| 签名 | release keystore，APK Signature Scheme **v2 + v3** 通过 |
+| 启动 Activity | `com.godot.game.GodotAppLauncher` |
+| Release 附件名 | `zhuzhu-fate-v1.13.0.apk` |
 
-> SHA256 每次重新构建都会变化（APK 签名/时间戳），以构建日志输出为准。
+> SHA256 每次重新构建都会变（签名时间戳），以实际构建产物为准。
 
-## 1. 一键构建 debug APK
+---
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "G:\GoDot\？！珠珠！？\tools\build_apk.ps1"
+## 1. 环境要求（换机器重现看这里）
+
+### 1.1 JDK 17
+
+Godot 的 Android 导出必须用 **JDK 17**（不支持 21+，也不支持 8）。
+
+- 下载：<https://mirrors.tuna.tsinghua.edu.cn/Adoptium/17/jdk/x64/windows/>
+  文件名形如 `OpenJDK17U-jdk_x64_windows_hotspot_17.0.21.1_2.zip`
+- 解压到 `C:/Users/<用户名>/jdk-17`
+- 配进 Godot：`编辑器 → 编辑器设置 → 导出 → Android → Java SDK Path`
+
+本机实测版本：`Temurin 17.0.21.1+2`
+
+### 1.2 Android SDK
+
+只需三个组件，不用装 Android Studio：
+
+```bash
+# 1) 下载 commandline-tools（约 147 MB）
+#    https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip
+#    解压到 <SDK>/cmdline-tools/latest/
+
+# 2) 接受许可
+sdkmanager --licenses
+
+# 3) 装组件
+sdkmanager --install "platform-tools" "build-tools;34.0.0" "platforms;android-34"
 ```
 
-可选参数：`-SkipImport`（跳过重新导入）、`-SkipVerify`、`-SkipAlias`、`-OutApk <路径>`。
-
-脚本流程：
-1. 校验 Godot、双模板（`android_debug.apk` + `android_release.apk`）、项目文件、预设名 "Android"；
-2. `--headless --import`；
-3. `--headless --export-debug "Android" <输出>`；
-4. 复制到 `%TEMP%` ASCII 路径后用 `aapt2 dump badging` 校验（aapt2 无法打开中文路径）；
-5. `apksigner verify --verbose`；
-6. 复制 `build\zhuzhu-fate.apk` 别名；输出路径/大小/SHA256；失败退出码非 0。
-
-脚本使用 `Start-Process -Wait -PassThru` 获取 Godot 真实退出码（PS 5.1 直接 `&` 调用 Godot 不会等待、拿不到退出码）。
-文件必须以 **UTF-8 BOM** 保存，否则 Windows PowerShell 5.1 会按 ANSI 读入导致中文乱码解析失败。
-
-## 2. 手动构建（等价命令）
-
-```powershell
-& 'D:\Godot_v4.6.3-stable_win64.exe' --headless --path 'G:\GoDot\？！珠珠！？' --import
-& 'D:\Godot_v4.6.3-stable_win64.exe' --headless --path 'G:\GoDot\？！珠珠！？' --export-debug "Android" 'G:\GoDot\？！珠珠！？\build\zhuzhu-fate-debug.apk'
-```
-
-## 3. 两个必须满足的导出前提（踩坑记录）
-
-1. **项目必须开启 ETC2/ASTC 纹理导入**：`project.godot` 的 `[rendering]` 需要
-   `textures/vram_compression/import_etc2_astc=true`。
-   否则 Godot 4.6.3 会报 `Cannot export project with preset "Android" due to configuration errors:`
-   且**后面没有任何错误文本**（源码 `has_valid_project_configuration()` 里只置 valid=false 不写错误）。
-2. **非 Gradle 构建不能覆盖 min/target SDK**：`export_presets.cfg` 中
-   `gradle_build/min_sdk` 与 `gradle_build/target_sdk` 必须留空（`""`），否则报
-   “最小 SDK/目标 SDK 只有在启用使用 Gradle 构建时才能覆盖”。实际值由官方模板决定（24 / 36）。
-
-另外：Godot 校验导出配置时**同时要求 debug 和 release 两个模板都存在**（哪怕只导 debug）。
-
-## 4. 安装到 Android 手机
-
-- debug 签名 APK 可直接安装：手机「设置 → 安全 → 允许安装未知来源应用」（Android 8+ 按应用授权）。
-- USB：`adb install -r build\zhuzhu-fate-debug.apk`（需开启 USB 调试）。
-- 或把 APK 拷贝到手机点击安装。
-
-## 5. Release 版导出（上架/正式分发）
-
-### 5.1 正式 keystore（推荐）
-
-debug.keystore 只适合测试：公开口令、不能上架、换签名会导致无法覆盖升级。生成正式 keystore（离线备份）：
-
-```powershell
-& 'D:\Java\JDK_java\bin\keytool.exe' -genkeypair -v `
-  -keystore "G:\GoDot\_toolchain\release.keystore" -storetype PKCS12 `
-  -alias zhuzhu -storepass <口令> -keypass <口令> `
-  -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=FateZhuzhu, O=FateZhuzhu, C=CN"
-```
-
-在 `export_presets.cfg` 的 `[preset.0.options]` 里设置（或编辑器 UI → Android 预设 → Keystore 段）：
+装完的目录结构：
 
 ```
-keystore/release="G:/GoDot/_toolchain/release.keystore"
-keystore/release_user="zhuzhu"
-keystore/release_password="<口令>"
+<SDK>/
+  cmdline-tools/latest/bin/sdkmanager.bat
+  build-tools/34.0.0/apksigner.bat  zipalign.exe  aapt.exe
+  platform-tools/adb.exe
+  platforms/android-34/
 ```
 
-### 5.2 导出 release APK
+配进 Godot：`编辑器 → 编辑器设置 → 导出 → Android → Android SDK Path`
 
-```powershell
-& 'D:\Godot_v4.6.3-stable_win64.exe' --headless --path 'G:\GoDot\？！珠珠！？' --export-release "Android" 'G:\GoDot\？！珠珠！？\build\zhuzhu-fate-release.apk'
+### 1.3 Godot 导出模板
+
+导出模板必须和 Godot 版本严格对应（4.6.3 对 4.6.3）。
+
+放在：`%APPDATA%\Godot\export_templates\4.6.3.stable\`
+
+需要的文件：
+
+| 文件 | 大小 | 必需 |
+| --- | --- | --- |
+| `android_debug.apk` | 119 MB | 是 |
+| `android_release.apk` | 99 MB | 是 |
+| `android_source.zip` | 201 MB | 仅 gradle 构建时需要 |
+| `version.txt` | 内容 `4.6.3.stable` | 是 |
+
+**不用下 1.2 GB 的完整 tpz**。用 HTTP Range 只读 zip 中央目录 + 目标条目，实测只下载 415 MB 就拿到三个 android 模板：
+
+```python
+# 核心：用可 seek 的远程文件对象包住 zipfile
+class RangeFile(io.RawIOBase):
+    def read(self, size=-1):
+        req.add_header("Range", f"bytes={self.pos}-{end}")
+        ...
+zf = zipfile.ZipFile(io.BufferedReader(RangeFile(url, opener)))
+zf.read("templates/android_release.apk")
 ```
 
-### 5.3 无正式 keystore 的临时方案
+### 1.4 签名密钥
 
-用 debug keystore 给 release 模板签名（可安装，但属测试签名，不可上架）：
+Godot 的 release keystore 从 **export preset** 读，不是编辑器设置。字段名：
 
 ```
-keystore/release="G:/GoDot/_toolchain/debug.keystore"
-keystore/release_user="androiddebugkey"
-keystore/release_password="android"
+keystore/release="<绝对路径>"
+keystore/release_user="<alias>"
+keystore/release_password="<密码>"
 ```
 
-## 6. 本机工具链
+> ⚠️ 这三个字段是明文存在 `export_presets.cfg` 里的。
+> **提交前必须把 `keystore/release_password` 清空**，否则密码会进 Git 历史。
+> 本仓库当前就是空密码状态，本地导出时临时填回即可。
 
-| 组件 | 路径 / 版本 |
-|---|---|
-| Godot | `D:\Godot_v4.6.3-stable_win64.exe`（4.6.3.stable.official.7d41c59c4） |
-| Android SDK | `D:\VS\GGS\Android\android-sdk`（build-tools 36.0.0、platforms android-35/36、platform-tools） |
-| JDK | `D:\Java\JDK_java`（17.0.12） |
-| debug keystore | `G:\GoDot\_toolchain\debug.keystore`（alias `androiddebugkey`，口令 `android`） |
-| 导出模板 | `%APPDATA%\Godot\export_templates\4.6.3.stable\`（android_debug.apk / android_release.apk / version.txt） |
-| 编辑器设置 | `%APPDATA%\Godot\editor_settings-4.6.tres`（android_sdk_path / java_sdk_path / debug_keystore*） |
+生成 keystore：
 
-## 7. APK 内部结构说明（Godot 4.6）
+```bash
+keytool -keyalg RSA -keysize 2048 -genkeypair \
+  -alias zhuzhu -keypass <密码> \
+  -keystore zhuzhu-release.keystore -storepass <密码> \
+  -dname "CN=Zhuzhu Game, OU=Game Off 2026, O=Zhuzhu, L=Beijing, C=CN" \
+  -validity 10950 -deststoretype pkcs12
+```
 
-Godot 4.6 的 Android 导出**不使用 `assets/*.pck`**，而是把项目资源以「松散文件」方式放进 APK 的 `assets/`：
+**keystore 文件要长期保存**——同一应用的后续升级必须用同一个密钥，丢了就无法覆盖安装。
 
-- `assets/project.binary`：二进制项目设置
-- `assets/.godot/imported/*`：导入后的纹理/字体/音频（ETC2/ASTC 压缩后的 `.ctex` 等）
-- `assets/.godot/exported/*`：导出的场景（`.scn`）
-- `assets/scripts/**.gdc`：编译后的 GDScript 字节码
-- `assets/assets.sparsepck`（12 KB）：Godot 4.6 的稀疏资源索引
-- 所有 `*.remap` 指向的导出目标均已校验存在（32/32）
-- `lib/arm64-v8a/libgodot_android.so`（75,345,928 字节）+ `libc++_shared.so`
-- 自适应图标：`res/mipmap-anydpi-v26/icon.xml`
+---
 
-## 8. 已知限制 / 风险
+## 2. 导出命令
 
-- 本机无 Android 真机/模拟器：安装性通过 `aapt2 dump badging` + `apksigner verify` 静态验证；建议有手机时 `adb install` 冒烟一次。
-- targetSdk 由官方模板决定为 36（无法在非 Gradle 导出中改为 35；36 满足商店 target 35+ 要求，通常更无兼容问题）。
-- debug APK 带 `android:debuggable=true`，仅用于测试分发。
-- 每次构建 SHA256 不同（签名时间戳），属正常现象。
-- aapt（build-tools 36.0.0 的旧 aapt）解析本 manifest 的 `android:required` 会报错，校验请用 `aapt2`。
+```bash
+export JAVA_HOME="C:/Users/<用户名>/jdk-17"
+export PATH="$JAVA_HOME/bin:$PATH"
+
+godot --headless --path . --export-release "Android" build/zhuzhu-fate.apk
+```
+
+成功输出：
+
+```
+[  98% ] export | 正在签名发布 APK……
+Signing binary using: ...apksigner.bat sign --verbose --ks ...
+Signed
+[ DONE ] export
+```
+
+`--export-debug` 则用 debug keystore，产出体积更大、性能更差，但不需要 release 密钥。
+
+---
+
+## 3. 踩坑记录
+
+| 现象 | 原因 | 解决 |
+| --- | --- | --- |
+| `代码签名: 找不到发布密钥库，无法导出` | preset 里 `package/signed=true` 但没配 `keystore/release` | 补齐三个 keystore 字段 |
+| preset 里根本没有 `keystore/*` 字段 | 老版本 Godot 创建的 preset，新字段缺失 | 手动插入，位置在 `package/show_as_launcher_app` 之后 |
+| `keytool: command not found` | Git Bash 的 PATH 不认 `$JAVA_HOME/bin` | 用绝对路径 `"$JAVA_HOME/bin/keytool.exe"` |
+| `sdkmanager` 找不到 | 它要求 `cmdline-tools/latest/` 这一层目录结构 | 解压后把 `cmdline-tools/` 整个移到 `latest/` |
+| 导出模板只有 web_* | 之前只解压了 web 部分 | 用 Range 方案补 android 三个文件 |
+
+---
+
+## 4. 安装到手机
+
+1. 手机「设置 → 安全 → 允许未知来源」
+2. 传输 APK → 点击安装
+3. 启动后自动横屏
+
+仅支持 **arm64-v8a**。2019 年后的安卓手机基本都是这个架构。
+
+---
+
+## 5. 包内结构（Godot 4.6）
+
+```
+assets/
+  project.binary          # 编译后的工程配置（含 config/version）
+  _cl_<hash>/             # 导入后的资源（纹理、字体、音频）
+lib/arm64-v8a/
+  libgodot_android.so     # Godot 运行时
+  libc++_shared.so
+classes.dex
+AndroidManifest.xml
+resources.arsc
+```
+
+验证版本号：
+
+```python
+import zipfile, re
+with zipfile.ZipFile("zhuzhu-fate.apk") as z:
+    d = z.read("assets/project.binary")
+strs = [s.decode("ascii", "ignore") for s in re.findall(rb"[ -~]{4,}", d)]
+print([s for s in strs if re.fullmatch(r"\d+\.\d+\.\d+", s)])
+```
+
+验证签名：
+
+```bash
+apksigner verify --verbose zhuzhu-fate.apk
+# 期望：Verifies / v2 scheme: true / v3 scheme: true
+```
+
+---
+
+## 6. 已知限制
+
+- 只有 arm64-v8a，32 位设备与 x86 模拟器装不上（如需支持，在 preset 里开 `architectures/armeabi-v7a` 重新导出）
+- 使用自签 release 密钥，不是 Google Play 认可的正式分发密钥
+- 未做 `zipalign` 之外的额外优化（Godot 导出流程已内置对齐）

@@ -58,6 +58,18 @@
   - 用法：`godot --headless --path . --script tools/check_glyphs.gd`
   - 当前结果：27 种特殊字符全部支持，0 缺字
 
+### Android 安装包（v1.13.0）
+
+- 配好完整 Android 导出环境，产出 **release 签名 APK**
+  - JDK 17（Temurin 17.0.21.1）+ Android SDK（build-tools 34.0.0 / platform-tools / platforms;android-34）
+  - Godot 4.6.3 导出模板：用 HTTP Range 只读 zip 中央目录取 `android_debug.apk` / `android_release.apk` / `android_source.zip`，实际只下 415MB（完整 tpz 是 1198MB）
+  - 自签 release keystore，APK Signature Scheme **v2 + v3** 通过
+- APK：`zhuzhu-fate-v1.13.0.apk`（42,945,269 字节 / 40.95 MB）
+  - 包名 `com.fatezhuzhu.game`，versionCode 1130 / versionName 1.13.0，应用名「！？珠珠？！」
+  - 架构 arm64-v8a，minSdk 24 / targetSdk 36
+- `build/RELEASE_EXPORT.md` 重写：完整环境要求、导出命令、5 条踩坑记录、包内结构、验证方法
+- **安全**：`keystore/release_password` 已从 `export_presets.cfg` 清空（Godot 把密码明文存在 preset 里，提交会泄露）
+
 ### 参赛材料整理
 
 - **目录精简**：

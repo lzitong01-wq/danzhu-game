@@ -13,7 +13,7 @@
 
 ![游戏截图](docs/screenshots_v113/v113_02_board_shift_button.png)
 
-> **版本说明**：当前源码为 **v1.13.0**（Game Off 参赛版）。可直接玩的 Web 版见下方「安装试玩」。
+> **版本说明**：源码、APK、Web 包**均为 v1.13.0**，三者一致。下载见下方「安装试玩」。
 
 ---
 
@@ -121,15 +121,27 @@ powershell -ExecutionPolicy Bypass -File tools/build_apk.ps1
 
 ### 安装试玩
 
-**网页版（推荐）**：在 itch.io 直接打开即玩 —— [Game Off 2026 参赛页](https://itch.io/jam/game-off-2026)
+| 方式 | 文件 | 说明 |
+| --- | --- | --- |
+| **Android** | `zhuzhu-fate-v1.13.0.apk` | arm64-v8a · minSdk 24 · targetSdk 36 · v2+v3 签名 |
+| **网页版** | `zhuzhu-fate-web.zip` | 约 25 MB，解压后起 HTTP 服务打开 |
 
-**Android**：[下载 APK](https://github.com/lzitong01-wq/danzhu-game/releases/latest)
+下载地址：[最新 Release](https://github.com/lzitong01-wq/danzhu-game/releases/latest)
 
-> 安装包始终以 Release 里的最新 APK 为准。当前源码与 APK 版本一致，均为 v1.12.0。
+**网页版必须通过 HTTP 打开**（`file://` 不行，SharedArrayBuffer 需要）：
 
-APK 作为 Release 附件发布，不在仓库内——构建产物入库会让仓库永久膨胀，且每次重新导出都会产生新的二进制差异。
+```bash
+unzip zhuzhu-fate-web.zip -d web
+cd web && python -m http.server 8080
+# 浏览器访问 http://localhost:8080/index.html
+```
 
-装到手机 → 允许未知来源 → 安装 → 启动（自动横屏）。
+> 上传到 itch.io 时，在 Embed options 里勾选 **SharedArrayBuffer support**，否则 Godot 4 的 Web 版起不来。
+
+**Android 安装**：允许「未知来源」→ 安装 → 启动（自动横屏）。
+应用名 **！？珠珠？！**，包名 `com.fatezhuzhu.game`，仅 arm64-v8a。
+
+APK 与 Web 包都作为 Release 附件发布，不在仓库内——构建产物入库会让仓库永久膨胀，且每次重新导出都会产生新的二进制差异。
 
 ---
 
