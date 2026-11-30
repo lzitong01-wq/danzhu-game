@@ -79,17 +79,13 @@ sdkmanager --install "platform-tools" "build-tools;34.0.0" "platforms;android-34
 | `android_source.zip` | 201 MB | 仅 gradle 构建时需要 |
 | `version.txt` | 内容 `4.6.3.stable` | 是 |
 
-**不用下 1.2 GB 的完整 tpz**。用 HTTP Range 只读 zip 中央目录 + 目标条目，实测只下载 415 MB 就拿到三个 android 模板：
+**不用下 1.2 GB 的完整 tpz**。仓库里带了脚本，用 HTTP Range 只读 zip 中央目录 + 目标条目，实测只下载 415 MB 就拿到三个 android 模板：
 
-```python
-# 核心：用可 seek 的远程文件对象包住 zipfile
-class RangeFile(io.RawIOBase):
-    def read(self, size=-1):
-        req.add_header("Range", f"bytes={self.pos}-{end}")
-        ...
-zf = zipfile.ZipFile(io.BufferedReader(RangeFile(url, opener)))
-zf.read("templates/android_release.apk")
+```bash
+python tools/extract_android_templates.py --version 4.6.3 --proxy http://127.0.0.1:7890
 ```
+
+脚本输出到 `%APPDATA%/Godot/export_templates/4.6.3.stable/`，只覆盖 android 相关文件，不动已有的 web 模板。
 
 ### 1.4 签名密钥
 

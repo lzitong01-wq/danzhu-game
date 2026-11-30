@@ -63,6 +63,7 @@
 - 配好完整 Android 导出环境，产出 **release 签名 APK**
   - JDK 17（Temurin 17.0.21.1）+ Android SDK（build-tools 34.0.0 / platform-tools / platforms;android-34）
   - Godot 4.6.3 导出模板：用 HTTP Range 只读 zip 中央目录取 `android_debug.apk` / `android_release.apk` / `android_source.zip`，实际只下 415MB（完整 tpz 是 1198MB）
+  - 该流程固化为 `tools/extract_android_templates.py`，支持 `--version` / `--proxy` / `--out`
   - 自签 release keystore，APK Signature Scheme **v2 + v3** 通过
 - APK：`zhuzhu-fate-v1.13.0.apk`（42,945,269 字节 / 40.95 MB）
   - 包名 `com.fatezhuzhu.game`，versionCode 1130 / versionName 1.13.0，应用名「！？珠珠？！」

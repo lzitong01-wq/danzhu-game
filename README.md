@@ -215,6 +215,7 @@ assets/
 
 tools/
   check_glyphs.gd           # 字体缺字检查：扫描源码字符，报出字体没有的字形
+  extract_android_templates.py  # 只下载 Godot 导出模板的 Android 部分（省 780MB）
   gen_art.py                # 像素美术生成脚本
   gen_audio.py              # chiptune 音频生成脚本
   gen_icon.py               # 图标生成脚本
