@@ -13,7 +13,7 @@
 |---|---|
 | Lead | `project.godot`、`scripts/core/fate_config.gd`、`scripts/autoload/game_state.gd`、`docs/**`、集成/QA/构建 |
 | gameplay-dev | `scenes/game.tscn`、`scenes/corridor.tscn`、`scripts/gameplay/**`、`scripts/corridor/**` |
-| ui-dev | `scenes/ui/hud|prep|meta_panel|result|tutorial.tscn`、`scripts/ui/{hud,prep,meta_panel,result,tutorial}.gd`、`assets/art/**`（除新增 splash/menu/hall 插画）、`tools/gen_art.py` |
+| ui-dev | `scenes/ui/hud\|prep\|meta_panel\|result\|tutorial.tscn`、`scripts/ui/{hud,prep,meta_panel,result,tutorial}.gd`、`assets/art/**`（除新增 splash/menu/hall 插画）、`tools/gen_art.py` |
 | frontend-dev（新） | `scenes/splash.tscn`、`scenes/tutorial_hall.tscn`、`scenes/main_menu.tscn`、`scripts/ui/splash.gd`、`scripts/ui/tutorial_hall.gd`、`scripts/ui/main_menu.gd`、`assets/art/splash_*`、`assets/art/menu_*`、`assets/art/hall_*`、`tools/gen_art_front.py` |
 | audio-dev | `assets/audio/**`、`scripts/autoload/audio.gd`、`tools/gen_audio.py`（本轮可不改） |
 | build-engineer | `export_presets.cfg`、`build/**`、`tools/build_apk.ps1` |

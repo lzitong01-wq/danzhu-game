@@ -12,7 +12,7 @@
 |---|---|
 | Lead | `project.godot`、`scripts/core/fate_config.gd`、`scripts/autoload/game_state.gd`、`docs/**`、集成/QA/构建、`icon.png` |
 | frontend-dev | `scenes/main_menu.tscn`、`scripts/ui/main_menu.gd`、`scenes/splash.tscn`/`splash.gd`（可留作极简备用）、`assets/art/menu_*`、`assets/art/splash_*`、`tools/gen_art_front.py` |
-| ui-dev | `scenes/ui/character_panel.tscn` + `scripts/ui/character_panel.gd`（新，替代 meta_panel 的使用）、`assets/art/ball_normal|ball_advanced|ball_source.png`、`assets/art/app_icon.png`、`tools/gen_art.py`、其余 ui 文件 |
+| ui-dev | `scenes/ui/character_panel.tscn` + `scripts/ui/character_panel.gd`（新，替代 meta_panel 的使用）、`assets/art/ball_normal\|ball_advanced\|ball_source.png`、`assets/art/app_icon.png`、`tools/gen_art.py`、其余 ui 文件 |
 | gameplay-dev | `scenes/corridor.tscn`、`scripts/corridor/**`（NPC 黑屏白字/按钮/面板入口）、`scripts/gameplay/**`（等级经验提示可选） |
 | audio-dev | 不动（沿用 8bit） |
 
