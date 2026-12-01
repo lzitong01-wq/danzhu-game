@@ -219,17 +219,19 @@ tools/
   gen_art.py                # 像素美术生成脚本
   gen_audio.py              # chiptune 音频生成脚本
   gen_icon.py               # 图标生成脚本
-  build_apk.ps1             # 一键构建 APK
-  legacy/                   # 历史版本的 QA 自测脚本（qa_shots* / qa_state_*）
+  gen_itch_cover.gd         # 从游戏截图裁切 itch 封面
+  build_apk.ps1             # 一键构建 APK（release / debug）
 
 docs/
-  DESIGN.md                 # 设计文档
+  DESIGN.md                 # 设计文档（世界观、玩法、数值、v1.13 SHIFT 机制）
   CONTRACT*.md              # 各版本开发契约（需求 → 实现的对应关系）
-  README.md                 # 完整验收说明
-  screenshots_v113/         # 当前版本实机截图
-  archive/                  # 历史版本截图（v1.0 ~ v1.12，每版含联系表）
+  ITCH_PAGE.md              # itch.io 页面文案、标签、上传清单、提交前检查
+  screenshots_v113/         # 当前版本实机截图（4 张）
+  itch_cover_630.png        # itch.io 封面（630×500）
+  itch_cover_final.png      # 同一封面 @2x（1260×1000）
 
-build/                      # 构建产物与日志（已 gitignore，不入库）
+build/                      # 构建产物（已 gitignore，不入库）
+  RELEASE_EXPORT.md         # Android 导出环境与踩坑记录
 ```
 
 ---
@@ -239,7 +241,6 @@ build/                      # 构建产物与日志（已 gitignore，不入库�
 | 文件 | 内容 |
 | --- | --- |
 | [`docs/DESIGN.md`](docs/DESIGN.md) | 世界观、核心玩法、关卡数值、肉鸽元素设计 |
-| [`docs/README.md`](docs/README.md) | 完整验收说明：改动清单、布局坐标表、操作、自测结果 |
 | [`docs/CONTRACT.md`](docs/CONTRACT.md) ~ [`CONTRACT_V9.md`](docs/CONTRACT_V9.md) | 各版本开发契约（需求 → 实现的对应关系） |
 | [`docs/ITCH_PAGE.md`](docs/ITCH_PAGE.md) | itch.io 页面文案、封面与截图清单、提交前检查 |
 | [`build/RELEASE_EXPORT.md`](build/RELEASE_EXPORT.md) | Android 导出与签名流程 |
@@ -247,7 +248,7 @@ build/                      # 构建产物与日志（已 gitignore，不入库�
 | [`docs/itch_cover_630.png`](docs/itch_cover_630.png) | itch.io 封面图（630×500） |
 | [`tools/check_glyphs.gd`](tools/check_glyphs.gd) | 字体缺字检查脚本（改文案后必跑） |
 
-> 历史版本截图（v1.0 ~ v1.12）已在 2026-11-30 清理，需要时可在 GitHub 提交历史里找回。
+> 仓库只保留当前版本（v1.13）的截图与封面。历史版本（v1.0 ~ v1.12）的截图与验收记录已在 2026-11-30 清理，需要时可在 GitHub 提交历史里找回。
 
 ---
 

@@ -30,7 +30,7 @@
 - **Made with**: Godot
 - **Genre**: Roguelike / Puzzle
 - **Tags**: `pixel-art`, `pachinko`, `roguelike`, `godot`, `gravity`, `shift`, `game-off-2026`, `singleplayer`, `html5`
-- **Platforms**: HTML5 (play in browser), Windows, Android
+- **Platforms**: HTML5 (play in browser), Android
 - **Input**: Keyboard, Mouse, Touchscreen
 - **Player count**: Single player
 - **Status**: Released
@@ -124,16 +124,38 @@ Godot 4.6.3 / GDScript。像素美术、chiptune 音效、UI 全部程序化生�
 | 截图 2 | `docs/screenshots_v113/v113_02_board_shift_button.png` | 弹珠台 + SHIFT 按钮 |
 | 截图 3 | `docs/screenshots_v113/v113_03_ball_in_flight.png` | 弹珠飞行中 |
 | 截图 4 | `docs/screenshots_v113/v113_04_gravity_up.png` | 重力反转上浮 |
-| 可玩包 | `build/zhuzhu-fate-web.zip` | 上传时勾选 **This file will be played in the browser** |
+| 可玩包（网页） | `build/zhuzhu-fate-web.zip` | 上传时勾选 **This file will be played in the browser** |
+| 可玩包（安卓） | `build/zhuzhu-fate.apk` | 同一页面的 Downloads 区上传，标为 Android |
 | Embed 设置 | — | **必须勾选 `SharedArrayBuffer support`**（Godot 4 多线程版依赖） |
 
 ---
 
 ## 提交前检查
 
-- [ ] 仓库已设为 Public
-- [ ] README 里的 Web 试玩链接可访问
-- [ ] `build/zhuzhu-fate-web.zip` 是最新导出（`index.html` 在压缩包根目录）
-- [ ] itch 页面勾选 SharedArrayBuffer support
+- [x] 仓库已设为 Public
+- [x] Release `v1.13.0` 里 APK 与 Web 包都可下载（旧版本 v1.12 / v1.3 已删除）
+- [x] `build/zhuzhu-fate-web.zip` 是最新导出（`index.html` 在压缩包根目录，9 个条目）
+- [x] APK 已用 release keystore 签名（v2 + v3 通过）
+- [ ] itch 页面勾选 **SharedArrayBuffer support**
 - [ ] 页面里注明「为 Game Off 2026 制作」
 - [ ] 标签含 `game-off-2026`
+- [ ] 提交后把 itch 页面链接补回 README 顶部
+
+---
+
+## itch.io 上传步骤（实际操作顺序）
+
+1. 登录 itch.io → **Create new project**
+2. **Kind of project** 选 `Game`；**Pricing** 选 `No payments`
+3. 填 Title / Short description（见上文）
+4. **Uploads** 区：
+   - 上传 `build/zhuzhu-fate-web.zip`
+   - 勾选 **This file will be played in the browser**
+   - 上传 `build/zhuzhu-fate.apk`，平台标为 `Android`
+5. **Embed options** 里勾选 **SharedArrayBuffer support**（不勾 Godot 4 起不来）
+6. **Cover image** 上传 `docs/itch_cover_630.png`
+7. **Screenshots** 依次上传 4 张（顺序：主菜单 → 台面 → 发射 → 重力反转）
+8. **Genre / Tags** 按上文填
+9. **Description** 粘贴上文的 Markdown
+10. **Visibility** 先设 `Draft` 自查，确认能玩后改为 `Public`
+11. 回到 jam 页面点 **Submit your project**，选择这个项目

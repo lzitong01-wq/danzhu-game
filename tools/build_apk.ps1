@@ -1,225 +1,171 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-  为 Godot 4.6.3 项目构建 Android 调试 APK（？！珠珠！？）。
+  一键构建《！？珠珠？！》的 Android APK。
 
 .DESCRIPTION
-  1) 校验 Godot 可执行文件、Android 导出模板、项目文件、导出预设；
-  2) --headless --import 重新导入资源；
-  3) --headless --export-debug 导出 APK；
-  4) 用 aapt2 dump badging + apksigner verify 做静态校验；
-  5) 复制 build/zhuzhu-fate.apk 别名副本；
-  6) 打印 APK 路径、大小与 SHA256；失败时退出码非 0 并给出明确原因。
+  默认导出 release 签名版（需要 export_presets.cfg 里配好 keystore/release）。
+  加 -DebugBuild 则用 debug keystore 导出调试版。
 
-  说明：Windows PowerShell 5.1 直接调用 Godot（GUI 子系统）不会等待进程，
-  因此这里统一用 Start-Process -Wait -PassThru 获取真实退出码。
-  另外 aapt/aapt2 不能打开含非 ASCII 字符的路径，校验前会复制到 %TEMP% 的 ASCII 路径。
+  脚本会自动推导项目根目录（本脚本所在 tools/ 的上一级），
+  Godot / JDK / Android SDK 的默认路径按当前开发机填写，可用参数覆盖。
+
+.PARAMETER GodotExe
+  Godot 4.6.3 可执行文件路径。
+
+.PARAMETER JavaHome
+  JDK 17 根目录（Godot 的 Android 导出必须用 JDK 17）。
+
+.PARAMETER AndroidSdk
+  Android SDK 根目录（需含 build-tools 与 platform-tools）。
+
+.PARAMETER DebugBuild
+  导出 debug 版而不是 release 版（不能叫 Debug，会和 PowerShell 通用参数冲突）。
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\build_apk.ps1
-  powershell -ExecutionPolicy Bypass -File tools\build_apk.ps1 -SkipImport
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File tools\build_apk.ps1 -DebugBuild
 #>
 [CmdletBinding()]
 param(
-    [string]$ProjectRoot = 'G:\GoDot\？！珠珠！？',
-    [string]$GodotExe = 'D:\Godot_v4.6.3-stable_win64.exe',
-    [string]$Preset = 'Android',
-    [string]$OutApk = 'build\zhuzhu-fate-debug.apk',
-    [string]$AndroidSdk = 'D:\VS\GGS\Android\android-sdk',
-    [switch]$SkipImport,
-    [switch]$SkipVerify,
-    [switch]$SkipAlias
+    [string]$ProjectRoot = '',
+    [string]$GodotExe    = 'D:\Godot_v4.6.3-stable_win64.exe\Godot_v4.6.3-stable_win64.exe',
+    [string]$JavaHome    = 'C:\Users\25920\jdk-17',
+    [string]$AndroidSdk  = 'C:\Users\25920\AppData\Local\Android\Sdk',
+    [string]$Preset      = 'Android',
+    [string]$OutApk      = 'build\zhuzhu-fate.apk',
+    [switch]$DebugBuild
 )
 
 $ErrorActionPreference = 'Stop'
 
+# $PSScriptRoot 在 param 默认值里取不到，必须在脚本体内推导
+if ([string]::IsNullOrWhiteSpace($ProjectRoot)) {
+    $ProjectRoot = Split-Path -Parent $PSScriptRoot
+}
+$ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path
+
 function Fail([string]$msg) {
-    Write-Host ""
-    Write-Host "================ BUILD FAILED ================" -ForegroundColor Red
+    Write-Host ''
+    Write-Host '========== BUILD FAILED ==========' -ForegroundColor Red
     Write-Host $msg -ForegroundColor Red
-    Write-Host "=============================================" -ForegroundColor Red
+    Write-Host '===================================' -ForegroundColor Red
     exit 1
 }
 
-function StepLog([string]$msg) {
-    Write-Host ""
-    Write-Host ">>> $msg" -ForegroundColor Cyan
-}
-
-function Quote([string]$s) {
-    return '"' + $s + '"'
-}
-
-function Invoke-Godot {
-    param(
-        [string[]]$GodotArgs,
-        [string]$LogPath,
-        [string]$Title
-    )
-    $so = [System.IO.Path]::GetTempFileName()
-    $se = [System.IO.Path]::GetTempFileName()
-    $proc = Start-Process -FilePath $GodotExe -ArgumentList $GodotArgs -Wait -PassThru -NoNewWindow `
-        -RedirectStandardOutput $so -RedirectStandardError $se
-    $out = ''
-    if (Test-Path -LiteralPath $so) { $out += [System.IO.File]::ReadAllText($so, [System.Text.Encoding]::UTF8) }
-    if (Test-Path -LiteralPath $se) { $out += [System.IO.File]::ReadAllText($se, [System.Text.Encoding]::UTF8) }
-    Remove-Item -LiteralPath $so, $se -Force -ErrorAction SilentlyContinue
-    if ($LogPath) {
-        Add-Content -LiteralPath $LogPath -Value ("`r`n===== $Title =====") -Encoding UTF8
-        Add-Content -LiteralPath $LogPath -Value $out -Encoding UTF8
+function Check([string]$name, [string]$path, [string]$hint) {
+    if (-not (Test-Path -LiteralPath $path)) {
+        Fail "$name 不存在：$path`n提示：$hint"
     }
-    if ($out) { Write-Host $out }
-    return $proc.ExitCode
+    Write-Host "  OK  $name" -ForegroundColor DarkGray
 }
 
-# ---------- 0. 基础校验 ----------
-if (-not (Test-Path -LiteralPath $GodotExe)) {
-    Fail "找不到 Godot 可执行文件: $GodotExe"
-}
-if (-not (Test-Path -LiteralPath (Join-Path $ProjectRoot 'project.godot'))) {
-    Fail "找不到项目文件: $(Join-Path $ProjectRoot 'project.godot')"
-}
-$presetsFile = Join-Path $ProjectRoot 'export_presets.cfg'
-if (-not (Test-Path -LiteralPath $presetsFile)) {
-    Fail "找不到导出预设文件: $presetsFile"
-}
-if (-not (Select-String -LiteralPath $presetsFile -Pattern ('name="' + [regex]::Escape($Preset) + '"') -Quiet)) {
-    Fail "export_presets.cfg 中不存在名为 `"$Preset`" 的导出预设。"
-}
+# ---------- 1. 环境校验 ----------
+Write-Host ''
+Write-Host '[1/5] 校验环境' -ForegroundColor Cyan
+Check '项目根目录'   $ProjectRoot                            '确认脚本放在 <项目>/tools/ 下'
+Check 'Godot'        $GodotExe                               '改 -GodotExe 参数指向你的 Godot 4.6.3'
+Check 'JDK 17'       (Join-Path $JavaHome 'bin\java.exe')    'Godot 的 Android 导出只支持 JDK 17，改 -JavaHome'
+Check 'Android SDK'  $AndroidSdk                             '改 -AndroidSdk 指向 SDK 根目录'
+Check '导出预设'     (Join-Path $ProjectRoot 'project.godot') '确认项目完整'
 
-$templateDir = Join-Path $env:APPDATA 'Godot\export_templates\4.6.3.stable'
-$templateApk = Join-Path $templateDir 'android_debug.apk'
-$templateApkRelease = Join-Path $templateDir 'android_release.apk'
-if (-not (Test-Path -LiteralPath $templateApk) -or -not (Test-Path -LiteralPath $templateApkRelease)) {
-    Fail @"
-缺少 Android 导出模板（Godot 要求 debug 和 release 两个模板同时存在）:
-  $templateApk
-  $templateApkRelease
-请安装 Godot 4.6.3 导出模板（android_debug.apk / android_release.apk / version.txt
-放到 $templateDir）。
-"@
-}
+$env:JAVA_HOME = $JavaHome
+$env:PATH = (Join-Path $JavaHome 'bin') + ';' + $env:PATH
 
-# ---------- 1. 计算输出路径 ----------
-if ([System.IO.Path]::IsPathRooted($OutApk)) {
-    $outFull = $OutApk
-} else {
-    $outFull = Join-Path $ProjectRoot $OutApk
-}
-$outDir = Split-Path -Parent $outFull
-if (-not (Test-Path -LiteralPath $outDir)) {
-    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-}
-if (Test-Path -LiteralPath $outFull) {
-    Remove-Item -LiteralPath $outFull -Force
-}
-$logFile = Join-Path $outDir 'build.log'
-Set-Content -LiteralPath $logFile -Value ("===== build_apk.ps1 $(Get-Date -Format o) =====") -Encoding UTF8
-
-Write-Host "项目:     $ProjectRoot"
-Write-Host "Godot:    $GodotExe"
-Write-Host "预设:     $Preset"
-Write-Host "输出:     $outFull"
-Write-Host "模板目录: $templateDir"
-Write-Host "日志:     $logFile"
-
-# ---------- 2. 导入资源 ----------
-if (-not $SkipImport) {
-    StepLog "重新导入项目资源 (--import)"
-    $importCode = Invoke-Godot -GodotArgs @('--headless', '--path', (Quote $ProjectRoot), '--import') `
-        -LogPath $logFile -Title 'import'
-    if ($importCode -ne 0) {
-        Fail "资源导入失败（退出码 $importCode）。请检查日志 $logFile 中的脚本/资源错误。"
+# 某些终端会同时设置 HTTP_PROXY 与 http_proxy（Windows 环境变量不区分大小写），
+# Start-Process 构造环境字典时会因重复键报错，这里清掉小写副本。
+foreach ($name in 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy') {
+    if (Test-Path -LiteralPath "Env:$name") {
+        Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
 }
+
+# ---------- 2. 重新导入资源 ----------
+Write-Host ''
+Write-Host '[2/5] 导入资源（--headless --import）' -ForegroundColor Cyan
+$importArgs = @('--headless', '--path', $ProjectRoot, '--import')
+$p = Start-Process -FilePath $GodotExe -ArgumentList $importArgs -Wait -PassThru -NoNewWindow
+if ($p.ExitCode -ne 0) { Fail "资源导入失败（退出码 $($p.ExitCode)）" }
+Write-Host '  OK' -ForegroundColor DarkGray
 
 # ---------- 3. 导出 APK ----------
-StepLog "导出 Android 调试 APK (--export-debug `"$Preset`")"
-$exportCode = Invoke-Godot -GodotArgs @('--headless', '--path', (Quote $ProjectRoot), '--export-debug', (Quote $Preset), (Quote $outFull)) `
-    -LogPath $logFile -Title 'export-debug'
-if (-not (Test-Path -LiteralPath $outFull)) {
-    Fail "导出未生成 APK（退出码 $exportCode）。常见原因：主场景未设置、脚本编译错误、模板/keystore/JDK 配置错误、项目未开启 ETC2/ASTC 纹理导入。日志: $logFile"
-}
-$apkItem = Get-Item -LiteralPath $outFull
-if ($apkItem.Length -lt 1MB) {
-    Fail "生成的 APK 异常小（$([math]::Round($apkItem.Length / 1MB, 2)) MB），导出很可能失败。日志: $logFile"
-}
-if ($exportCode -ne 0) {
-    Write-Host "警告: Godot 返回退出码 $exportCode，但 APK 已生成，继续校验。" -ForegroundColor Yellow
-}
+Write-Host ''
+Write-Host '[3/5] 导出 APK' -ForegroundColor Cyan
+$outFull = Join-Path $ProjectRoot $OutApk
+$outDir = Split-Path -Parent $outFull
+if (-not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir -Force | Out-Null }
+if (Test-Path -LiteralPath $outFull) { Remove-Item -LiteralPath $outFull -Force }
 
-# ---------- 4. 静态校验 ----------
-$btRoot = Join-Path $AndroidSdk 'build-tools'
-$btDir = $null
-if (Test-Path -LiteralPath $btRoot) {
-    $btDir = Get-ChildItem -LiteralPath $btRoot -Directory -ErrorAction SilentlyContinue |
-        Sort-Object { [version]($_.Name -replace '[^0-9.]', '') } -Descending | Select-Object -First 1
-}
-$badgingOk = $false
-# 原生工具（aapt2/apksigner）会把警告写到 stderr；PS 5.1 在 Stop 模式下会把它当终止错误，
-# 因此校验段临时改用 Continue。
-$prevEAP = $ErrorActionPreference
-$ErrorActionPreference = 'Continue'
-if (-not $SkipVerify -and $btDir) {
-    $aapt2 = Join-Path $btDir.FullName 'aapt2.exe'
-    $aapt = Join-Path $btDir.FullName 'aapt.exe'
-    $apksigner = Join-Path $btDir.FullName 'apksigner.bat'
-    $verifyDir = Join-Path $env:TEMP 'godot_apk_verify'
-    New-Item -ItemType Directory -Path $verifyDir -Force | Out-Null
-    $verifyApk = Join-Path $verifyDir 'verify.apk'
-    Copy-Item -LiteralPath $outFull -Destination $verifyApk -Force
+$exportFlag = if ($DebugBuild) { '--export-debug' } else { '--export-release' }
+$exportArgs = @('--headless', '--path', $ProjectRoot, $exportFlag, $Preset, $OutApk)
+Write-Host "  命令：$exportFlag `"$Preset`" $OutApk" -ForegroundColor DarkGray
 
-    $badging = $null
-    if (Test-Path -LiteralPath $aapt2) {
-        StepLog "aapt2 dump badging"
-        $badging = & $aapt2 dump badging $verifyApk 2>&1
+$p = Start-Process -FilePath $GodotExe -ArgumentList $exportArgs -Wait -PassThru -NoNewWindow
+if ($p.ExitCode -ne 0) {
+    Fail @"
+导出失败（退出码 $($p.ExitCode)）
+
+常见原因：
+  - 找不到发布密钥库 → 在 export_presets.cfg 里补 keystore/release、release_user、release_password
+  - 导出模板缺失 → 跑 python tools/extract_android_templates.py
+  - JDK 版本不对 → 必须是 17，不能是 8 或 21
+"@
+}
+if (-not (Test-Path -LiteralPath $outFull)) { Fail "导出命令成功但没生成文件：$outFull" }
+
+$sizeMB = [math]::Round((Get-Item -LiteralPath $outFull).Length / 1MB, 2)
+Write-Host "  OK  $OutApk ($sizeMB MB)" -ForegroundColor DarkGray
+
+# ---------- 4. 校验包信息 ----------
+Write-Host ''
+Write-Host '[4/5] 校验 APK' -ForegroundColor Cyan
+$buildTools = Get-ChildItem -LiteralPath (Join-Path $AndroidSdk 'build-tools') -Directory -ErrorAction SilentlyContinue |
+              Sort-Object Name -Descending | Select-Object -First 1
+if ($null -eq $buildTools) {
+    Write-Host '  WARN 找不到 build-tools，跳过校验' -ForegroundColor Yellow
+} else {
+    $aapt = Join-Path $buildTools.FullName 'aapt.exe'
+    $apksigner = Join-Path $buildTools.FullName 'apksigner.bat'
+
+    # aapt 不支持非 ASCII 路径，先复制到临时 ASCII 路径
+    $tmpApk = Join-Path $env:TEMP 'zhuzhu_verify.apk'
+    Copy-Item -LiteralPath $outFull -Destination $tmpApk -Force
+
+    if (Test-Path -LiteralPath $aapt) {
+        # aapt（build-tools 34 自带）解析 Godot 4.6 的 manifest 可能报
+        # "attribute is not an integer value"，属工具版本问题，不影响 APK 本身。
+        # 这里合并 stderr 并容错，解析失败只提示、不中断。
+        # 用 cmd /c 调用：aapt 会把解析告警写到 stderr，
+        # 直接 & 调用会被 PowerShell 当成 ErrorRecord 中断脚本。
+        $badging = cmd /c "`"$aapt`" dump badging `"$tmpApk`" 2>&1"
+        $lines = $badging | Select-String -Pattern '^package:|^application-label:|^sdkVersion|^targetSdkVersion|^native-code'
+        if ($lines) {
+            Write-Host '  --- 包信息 ---' -ForegroundColor DarkGray
+            $lines | ForEach-Object { Write-Host "  $($_.Line)" -ForegroundColor DarkGray }
+        } else {
+            Write-Host '  WARN aapt 无法解析该 manifest（工具版本较旧），已跳过包信息；以 apksigner 结果为准' -ForegroundColor Yellow
+        }
     }
-    if (-not $badging -and (Test-Path -LiteralPath $aapt)) {
-        StepLog "aapt dump badging"
-        $badging = & $aapt dump badging $verifyApk 2>&1
-    }
-    if ($badging) {
-        $badging | Out-File -LiteralPath (Join-Path $outDir 'apk-badging.txt') -Encoding utf8
-        Write-Host "---- badging 关键字段 ----" -ForegroundColor Cyan
-        $badging | Where-Object {
-            $_ -match '^(package:|sdkVersion:|minSdkVersion:|targetSdkVersion:|native-code:|launchable-activity:|application:)'
-        } | Where-Object { $_ -notmatch '^application-label|^application-icon' } | ForEach-Object { Write-Host "  $_" }
-        if ($badging -match 'package: name=') { $badgingOk = $true }
-        if ($badging -match 'screen.landscape') { Write-Host "  orientation: landscape" }
-    }
-    if (-not $badgingOk) { Write-Host "警告: 未能解析出 package 信息。" -ForegroundColor Yellow }
 
     if (Test-Path -LiteralPath $apksigner) {
-        StepLog "apksigner verify"
-        $verify = & $apksigner verify --verbose $outFull 2>&1
-        $verify | Write-Host
-        $verify | Out-File -LiteralPath (Join-Path $outDir 'apk-signature.txt') -Encoding utf8
+        $verify = cmd /c "`"$apksigner`" verify --verbose `"$tmpApk`" 2>&1"
         if ($LASTEXITCODE -ne 0) {
-            Fail "APK 签名校验失败（apksigner 退出码 $LASTEXITCODE）。"
+            Remove-Item -LiteralPath $tmpApk -Force -ErrorAction SilentlyContinue
+            Fail "签名校验失败：`n$($verify -join "`n")"
         }
-    } else {
-        Write-Host "跳过签名校验: 未找到 $apksigner" -ForegroundColor Yellow
+        Write-Host '  OK  签名校验通过（apksigner Verifies）' -ForegroundColor DarkGray
     }
-} else {
-    Write-Host "跳过静态校验（-SkipVerify 或未找到 build-tools）。" -ForegroundColor Yellow
-}
-$ErrorActionPreference = $prevEAP
-
-# ---------- 5. 别名副本 ----------
-$aliasPath = Join-Path $outDir 'zhuzhu-fate.apk'
-if (-not $SkipAlias) {
-    Copy-Item -LiteralPath $outFull -Destination $aliasPath -Force
-    Write-Host "别名副本: $aliasPath"
+    Remove-Item -LiteralPath $tmpApk -Force -ErrorAction SilentlyContinue
 }
 
-# ---------- 6. 结果 ----------
+# ---------- 5. 输出摘要 ----------
+Write-Host ''
+Write-Host '[5/5] 完成' -ForegroundColor Cyan
 $hash = (Get-FileHash -LiteralPath $outFull -Algorithm SHA256).Hash
-$sizeMB = [math]::Round($apkItem.Length / 1MB, 2)
-Write-Host ""
-Write-Host "================ BUILD OK ================" -ForegroundColor Green
-Write-Host "APK : $outFull"
-Write-Host "大小: $sizeMB MB ($($apkItem.Length) bytes)"
-Write-Host "SHA256: $hash"
-Write-Host "日志: $logFile"
-Write-Host "==========================================" -ForegroundColor Green
-exit 0
+Write-Host ''
+Write-Host '  APK     : ' -NoNewline; Write-Host $outFull -ForegroundColor Green
+Write-Host '  大小    : ' -NoNewline; Write-Host "$sizeMB MB" -ForegroundColor Green
+Write-Host '  SHA256  : ' -NoNewline; Write-Host $hash -ForegroundColor Green
+Write-Host ''
