@@ -9,14 +9,23 @@
 ## Title
 
 ```
-！？珠珠？！ · 命运回廊
+！？珠珠？！ · Fate Corridor
 ```
 
-（如 itch 不支持某些符号，用：`!? 珠珠 ?! · 命运回廊`）
+> 中文标题 + 英文副名，两边社区都能读。
+> 如果 itch 对全角符号有兼容问题，退而用：`!? 珠珠 ?! · Fate Corridor`
 
 ---
 
 ## Short description / tagline（一句话，约 120 字符）
+
+**英文（建议用这个，Game Off 是英文社区）**
+
+```
+A pixel pachinko roguelike. Fire your fate marble, then hit SHIFT mid-flight to flip gravity — let it rise, or let it fall.
+```
+
+**中文备选**
 
 ```
 像素弹珠肉鸽。把命运琉璃珠射进弹珠台，再按 SHIFT 反转重力——让它上浮，或者坠落。
@@ -28,7 +37,7 @@
 
 - **Kind of project**: Game
 - **Made with**: Godot
-- **Genre**: Roguelike / Puzzle
+- **Genre**: `Action`（itch 的 Genre 是单选，没有 Roguelike；Roguelike 放在 Tags 里）
 - **Tags**: `pixel-art`, `pachinko`, `roguelike`, `godot`, `gravity`, `shift`, `game-off-2026`, `singleplayer`, `html5`
 - **Platforms**: Windows, Android, HTML5 (play in browser)
 - **Input**: Keyboard, Mouse, Touchscreen
@@ -41,70 +50,160 @@
 
 ## Description（正文，支持 Markdown）
 
+> 下面两版都带 itch 的 Markdown 格式。**英文版建议放前面**（Game Off 是英文社区），
+> 中文版放后面。横幅图用 GitHub raw 外链，已在仓库里。
+
+### English version（建议放前面）
+
 ```markdown
-## 主题 SHIFT 怎么用
+![!? zhuzhu ?!](https://raw.githubusercontent.com/lzitong01-wq/danzhu-game/main/docs/itch_banner.png)
 
-**按 SHIFT，重力反转。**
+**One marble. Two fates.**
 
-弹珠台是上下贯通的——顶部和底部各有一排槽位。重力向下，弹珠落进底槽；按一下 SHIFT，重力翻过来，同一颗弹珠改往上浮，最后落进顶槽。
+Fire your fate marble into the pachinko board and watch where it lands — that's your destiny.
 
-上下同列的槽位共用同一份倍率，但**你从哪边进去，决定了它撞到哪些立柱、拿到哪些加成**。所以 SHIFT 不是作弊键，是一个需要判断时机的方向选择。
+But this time you can press **SHIFT** mid-flight, flip gravity, and send the same marble out through the top slot instead.
 
-> 游戏里所有得分规则、槽位倍率、立柱效果都是固定的——SHIFT 只改重力方向，不改任何数值。
+Same multiplier, different path. **Your call.**
 
 ---
+
+## What is this
+
+A **pixel-art pachinko roguelike**.
+
+You travel through **10 chambers of the Fate Corridor**. Each has a board, a score target, and a randomly rolled rule.
+Clear the target to move on. Run out of marbles and the run ends.
+
+Failure isn't wasted — the marbles and cards you collected go into a carry-over bag for the next run.
+
+## Why SHIFT is interesting
+
+Most "flip gravity" mechanics mean starting over in a new direction. Not here.
+
+The board is **open top and bottom**: two rows of 6 slots, and **the top and bottom slot in the same column share the same multiplier**.
+
+- Gravity down → the marble drops into the bottom row
+- Press SHIFT → **the marble currently in flight immediately reverses** and rises into the top row
+
+So SHIFT isn't a cheat button. It's a **timing decision**:
+Which pegs has it hit? Would the upward path hit more gold pegs? Press now, or wait until it's about to drop?
+
+> Every scoring rule, slot multiplier, peg effect, and item probability is **untouched**.
+> SHIFT changes direction, not payout.
+
+## How to play
+
+- **10 chambers**, targets from 70 to 160
+- **5 marbles per chamber** (slot rewards can push you to 7 shots)
+- **5 peg types**: normal / gold (+1 base score per hit) / jade (links between adjacent jade pegs) / black (−1 per hit) / white (drops cores)
+- **Fate Shop** before each chamber: 6 equipment, 4 cards, 2 instant items
+- **Double Down**: double score, but double black-peg penalty and half shards on failure
+- **Carry bag**: bring marbles and cards into the next run
+
+## Controls
+
+| | Keyboard / Web | Mobile |
+| --- | --- | --- |
+| Move | `A` `D` / `←` `→` | left stick |
+| Interact | `F` | Interact button |
+| Launch | hold the left spring, release | hold the spring |
+| **Flip gravity** | `Shift` / right SHIFT button | right SHIFT button |
+| Pause | `II` top-left | `II` top-left |
+
+Input mode is detected automatically — no stick shown if you use keyboard/mouse.
+
+## About this jam
+
+Built from scratch for **GitHub Game Off 2026** (theme: SHIFT), iterated throughout November.
+
+Godot 4.6.3 / GDScript. All pixel art, chiptune SFX, and UI are procedurally generated or hand-drawn — no third-party asset packs.
+
+[Source code](https://github.com/lzitong01-wq/danzhu-game)
+
+## Known limitations
+
+- Web build is ~25 MB, first load takes a dozen seconds
+- Landscape recommended on mobile
+- Save data lives in browser localStorage, not synced across devices
+```
+
+### 中文版（放后面）
+
+```markdown
+![！？珠珠？！](https://raw.githubusercontent.com/lzitong01-wq/danzhu-game/main/docs/itch_banner.png)
+
+**一颗弹珠，两种命运。**
+
+把命运琉璃珠射进弹珠台，看它撞在哪里、落进哪个洞——那就是你的命。
+
+但这一次，你可以在球飞到一半时按下 **SHIFT**，让重力翻过来。
+同一颗球，当场掉头，从顶部的槽位离开。
+
+上下同列共用同一份倍率，可通往它们的立柱阵完全不同。
+**走哪条路，你自己选。**
+
+---
+
+## 这是什么
+
+一个**像素风弹珠肉鸽**（Pachinko × Roguelike）。
+
+你会走完 **10 间命运回廊**。每一间有一张弹珠台、一个目标分、一条随机生成的命运法则。
+达标才能进下一间，5 颗弹珠用完还没达标，这一局就结束了。
+
+失败不是白费——攒下的弹珠和卡牌会进行囊，带进下一局。
+
+## 为什么 SHIFT 有意思
+
+大部分「反转重力」是换一个方向重来。这里不是。
+
+弹珠台**上下贯通**：顶部和底部各有一排 6 个槽位，**同列的上下两格共用同一份倍率**。
+
+- 重力向下 → 弹珠落底槽
+- 按一下 SHIFT → **正在飞的那颗球立刻改往上浮**，最后落顶槽
+
+所以 SHIFT 不是作弊键，是一个**需要判断时机的方向选择**：
+球现在撞了哪些柱子？往上走会不会吃到更多黄柱加成？快落槽时按，还是刚出发就按？
+
+> 所有得分规则、槽位倍率、立柱效果、道具概率，**一个数字都没改**。
+> SHIFT 只改方向，不改收益。
 
 ## 玩法
 
-把**命运琉璃珠**射进弹珠台，看它撞在哪里、落进哪个洞——那就是你的命。
-
-- **10 间回廊**，每间有目标分，达标才能前进
-- 每关发 **5 颗弹珠**（含槽位奖励的「再射一球」，单关最多发射 7 次），用完没达标就失败
-- 台面上有 **5 种立柱**：普通（仅反弹）、黄色（每撞基础分 +1）、绿色（相邻绿柱间有碰撞连线）、黑色（每撞扣 1 分）、白色（产出命核碎片）
-- 每关开始前在**命运商店**买道具（6 种装备 + 4 种卡牌 + 2 种即时道具），或刷新货架换一批
-- **双倍注**：得分翻倍，但黑柱扣分也翻倍、失败时碎片减半
-- 局外**行囊**：把攒下的弹珠和卡牌带进下一局
-- 第 10 间需要**命源琉璃珠**才解锁
-
----
+- **10 间回廊**，目标分从 70 递增到 160
+- 每关 **5 颗弹珠**（槽位奖励的「再射一球」最多加到 7 次发射）
+- **5 种立柱**：普通 / 黄色（撞一次基础分 +1）/ 绿色（相邻绿柱间有碰撞连线）/ 黑色（撞一次扣 1 分）/ 白色（产出命核碎片）
+- **命运商店**：每关前买道具，6 种装备 + 4 种卡牌 + 2 种即时道具
+- **双倍注**：得分翻倍，但黑柱惩罚也翻倍、失败碎片减半
+- **局外行囊**：把弹珠和卡牌带进下一局
 
 ## 操作
 
-**电脑 / 网页**
+| | 电脑 / 网页 | 手机 |
+| --- | --- | --- |
+| 移动 | `A` `D` 或 `←` `→` | 左下摇杆 |
+| 交互 | `F` | 「交互」按钮 |
+| 发射 | 按住左侧弹簧，松手 | 按住弹簧 |
+| **反转重力** | `Shift` 键 / 右侧 SHIFT 按钮 | 右侧 SHIFT 按钮 |
+| 暂停 | 左上 `II` | 左上 `II` |
 
-| 键 | 作用 |
-| --- | --- |
-| `A` `D` 或 `←` `→` | 走廊移动 |
-| `F` | 交互（进房间 / 推进对话） |
-| 鼠标左键 | 点按钮、拖道具 |
-| 按住左侧弹簧 | 蓄力，松手发射 |
-| `Shift` | **反转重力** |
-| 左上 `II` | 暂停菜单 |
-
-**手机**：左下虚拟摇杆移动，点「交互」进房，按住弹簧蓄力，点右侧 SHIFT 按钮反转重力。
-
-游戏会自动识别输入方式——用鼠标键盘就不会显示摇杆。
-
----
+游戏自动识别输入方式，用键鼠就不会显示摇杆。
 
 ## 关于这次参赛
 
-这是为 **GitHub Game Off 2026**（主题 SHIFT）从零做的项目，整个 11 月都在迭代。
+为 **GitHub Game Off 2026**（主题 SHIFT）从零制作，整个 11 月都在迭代。
 
 Godot 4.6.3 / GDScript。像素美术、chiptune 音效、UI 全部程序化生成或手绘，没有用第三方素材包。
 
-源码：https://github.com/lzitong01-wq/danzhu-game
-
----
+[源码](https://github.com/lzitong01-wq/danzhu-game)
 
 ## 已知限制
 
-- Web 版首次加载约 25MB，需要等十几秒
-- 手机端建议横屏
+- Web 版首次加载约 25 MB，等十几秒
+- 手机建议横屏
 - 存档在浏览器 localStorage，换设备不同步
 ```
-
----
 
 ## Credits
 
