@@ -346,7 +346,7 @@ const MENU_NEW := "起新途之命运"
 const MENU_SETTINGS := "设置"
 const MENU_ABOUT := "关于我们"
 const MENU_QUIT := "退出"
-const ABOUT_TEXT := "《！？珠珠？！》\n命运回廊 · 弹珠试炼\n\n一个琉璃匠走进命运回廊，\n掷出每一颗命运琉璃珠，\n在注定的剧本缝隙里写下自己的字。\n\n像素弹珠肉鸽 · Godot 4.6.3\nv1.13.0"
+const ABOUT_TEXT := "《！？珠珠？！》\n命运回廊 · 弹珠试炼\n\n一个琉璃匠走进命运回廊，\n掷出每一颗命运琉璃珠，\n在注定的剧本缝隙里写下自己的字。\n\n—— 制作团队 ——\n李子桐  陈思涵  子期\n金思源  白休思  凝屿\n\n像素弹珠肉鸽 · Godot 4.6.3\nGitHub Game Off 2026 · SHIFT\nv1.13.0"
 ## 角色/行囊面板顶部目录
 const PANEL_TABS: Array[String] = ["角色信息", "弹珠", "卡牌"]
 

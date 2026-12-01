@@ -535,8 +535,8 @@ func _ensure_about_layer() -> void:
 	_about_layer.add_child(UI.dim_overlay(0.78))
 
 	var panel := Panel.new()
-	panel.position = Vector2(260.0, 96.0)
-	panel.size = Vector2(760.0, 528.0)
+	panel.position = Vector2(260.0, 50.0)
+	panel.size = Vector2(760.0, 620.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", UI.panel_style(
 			Color(0.055, 0.042, 0.09, 0.985),
@@ -563,20 +563,20 @@ func _ensure_about_layer() -> void:
 	body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	body.add_theme_constant_override("line_spacing", 8)
 	body.position = Vector2(50.0, 104.0)
-	body.size = Vector2(660.0, 300.0)
+	body.size = Vector2(660.0, 400.0)
 	panel.add_child(body)
 
 	var foot := UI.label("琉璃回廊工作室　·　命运互动", 13,
 			Color(FateConfig.COLOR_TEXT_DIM.r, FateConfig.COLOR_TEXT_DIM.g,
 			FateConfig.COLOR_TEXT_DIM.b, 0.55), HORIZONTAL_ALIGNMENT_CENTER)
-	foot.position = Vector2(0.0, 412.0)
+	foot.position = Vector2(0.0, 512.0)
 	foot.size = Vector2(760.0, 20.0)
 	panel.add_child(foot)
 
 	var close := UI.button("完成", 24, 64.0)
 	close.custom_minimum_size = Vector2(240.0, 64.0)
 	close.size = Vector2(240.0, 64.0)
-	close.position = Vector2(260.0, 444.0)
+	close.position = Vector2(260.0, 540.0)
 	close.pressed.connect(func() -> void:
 		_about_layer.visible = false
 	)
