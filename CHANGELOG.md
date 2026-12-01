@@ -80,6 +80,19 @@
 - 打包 `build/zhuzhu-fate-windows.zip`：50.3 MB（压缩率 40%）
 - **实测**：headless 与 GUI 两种模式均能启动（Vulkan 1.4.357 / RTX 5060），读档正常，退出码 0
 
+### 提交前 bug 修复（v1.13.0 终版）
+
+- **暂停面板被准备阶段遮挡**
+  - 现象：准备阶段点左上角「II」，界面没有任何变化
+  - 原因：暂停面板的 CanvasLayer 是 layer 16，而准备阶段 UI 在 layer 30，被完全盖住
+  - 修复：暂停层提到 layer 40（最顶层），确保任何时候都能盖住 HUD(10)/UI(20)/教程(25)/商店(30)
+- **构建产物混进发布包**
+  - 现象：APK 332 条目、Web zip 12 条目，比实际资源多出一批 `.import`
+  - 原因：`build/` 在项目内，Godot 扫描到导出的 png 又生成了 `.import`；
+    且 Android preset 的 `exclude_filter` 漏了 `build/*`
+  - 修复：新增 `build/.gdignore` 阻止扫描；Android preset 补 `build/*` 与 `_tmp_*`
+  - 结果：APK 312 条目、Web zip 9 条目，无任何构建残留
+
 ### 最终整理（提交前）
 
 - **删除过时文档** `docs/README.md`：v1.12 的验收记录，写着「纯手游触屏交互（无键盘/PC 操作）」，

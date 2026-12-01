@@ -589,7 +589,9 @@ func _on_equip_requested(item_id: String, screen_pos: Vector2) -> void:
 ## 局内暂停：继续 / 本局重新开始 / 退出到主菜单
 func _setup_pause() -> void:
 	var layer := CanvasLayer.new()
-	layer.layer = 16
+	# 暂停必须盖住所有界面：准备阶段在 layer 30、教程 25、UI 20、HUD 10，
+	# 所以这里用 40（最顶层），否则在准备阶段点暂停会被商店 UI 遮住。
+	layer.layer = 40
 	# 暂停时整棵树会被冻结，UI 必须设为 ALWAYS 才能继续响应
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(layer)
