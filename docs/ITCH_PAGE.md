@@ -30,7 +30,7 @@
 - **Made with**: Godot
 - **Genre**: Roguelike / Puzzle
 - **Tags**: `pixel-art`, `pachinko`, `roguelike`, `godot`, `gravity`, `shift`, `game-off-2026`, `singleplayer`, `html5`
-- **Platforms**: HTML5 (play in browser), Android
+- **Platforms**: Windows, Android, HTML5 (play in browser)
 - **Input**: Keyboard, Mouse, Touchscreen
 - **Player count**: Single player
 - **Status**: Released
@@ -126,6 +126,7 @@ Godot 4.6.3 / GDScript。像素美术、chiptune 音效、UI 全部程序化生�
 | 截图 4 | `docs/screenshots_v113/v113_04_gravity_up.png` | 重力反转上浮 |
 | 可玩包（网页） | `build/zhuzhu-fate-web.zip` | 上传时勾选 **This file will be played in the browser** |
 | 可玩包（安卓） | `build/zhuzhu-fate.apk` | 同一页面的 Downloads 区上传，标为 Android |
+| 可玩包（Windows） | `build/zhuzhu-fate-windows.zip` | 标为 Windows，解压后双击 exe |
 | Embed 设置 | — | **必须勾选 `SharedArrayBuffer support`**（Godot 4 多线程版依赖） |
 
 ---
@@ -152,6 +153,7 @@ Godot 4.6.3 / GDScript。像素美术、chiptune 音效、UI 全部程序化生�
    - 上传 `build/zhuzhu-fate-web.zip`
    - 勾选 **This file will be played in the browser**
    - 上传 `build/zhuzhu-fate.apk`，平台标为 `Android`
+   - 上传 `build/zhuzhu-fate-windows.zip`，平台标为 `Windows`
 5. **Embed options** 里勾选 **SharedArrayBuffer support**（不勾 Godot 4 起不来）
 6. **Cover image** 上传 `docs/itch_cover_630.png`
 7. **Screenshots** 依次上传 4 张（顺序：主菜单 → 台面 → 发射 → 重力反转）

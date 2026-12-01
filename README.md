@@ -2,7 +2,7 @@
 
 [![Game Off 2026](https://img.shields.io/badge/Game%20Off-2026%20%C2%B7%20SHIFT-6f42c1)](https://itch.io/jam/game-off-2026)
 [![Godot](https://img.shields.io/badge/Godot-4.6.3-478cbf?logo=godot-engine&logoColor=white)](https://godotengine.org/)
-[![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Android-3ddc84)](#)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20Web-3ddc84)](#)
 [![Version](https://img.shields.io/badge/version-1.13.0-orange)](CHANGELOG.md)
 
 > **GitHub Game Off 2026 参赛作品**，主题 **SHIFT**。
@@ -13,7 +13,7 @@
 
 ![游戏截图](docs/screenshots_v113/v113_02_board_shift_button.png)
 
-> **版本说明**：源码、APK、Web 包**均为 v1.13.0**，三者一致。下载见下方「安装试玩」。
+> **版本说明**：源码、Windows 版、APK、Web 包**均为 v1.13.0**，四者一致。下载见下方「安装试玩」。
 
 ---
 
@@ -78,7 +78,7 @@
 | 分辨率 | 1280×720，`canvas_items / keep` 自适应全面屏，锁定横屏 |
 | 美术 | 像素风：低分辨率逐像素绘制 → NEAREST 放大；UI 面板方角硬边框、无阴影 |
 | 音频 | 8bit / chiptune：方波 + 三角波贝斯 + 噪声鼓 + 快速琶音（5 首 BGM + 13 个音效） |
-| 目标平台 | Android，arm64-v8a，minSdk 24 / targetSdk 36 |
+| 目标平台 | Windows x86_64 · Android arm64-v8a（minSdk 24 / targetSdk 36）· Web（Godot 4 多线程） |
 | 语言 | GDScript |
 
 ---
@@ -123,6 +123,7 @@ powershell -ExecutionPolicy Bypass -File tools/build_apk.ps1
 
 | 方式 | 文件 | 说明 |
 | --- | --- | --- |
+| **Windows** | `zhuzhu-fate-windows.zip` | 约 50 MB，解压后双击 `zhuzhu-fate.exe`，免安装 |
 | **Android** | `zhuzhu-fate-v1.13.0.apk` | arm64-v8a · minSdk 24 · targetSdk 36 · v2+v3 签名 |
 | **网页版** | `zhuzhu-fate-web.zip` | 约 25 MB，解压后起 HTTP 服务打开 |
 
@@ -140,6 +141,9 @@ cd web && python -m http.server 8080
 
 **Android 安装**：允许「未知来源」→ 安装 → 启动（自动横屏）。
 应用名 **！？珠珠？！**，包名 `com.fatezhuzhu.game`，仅 arm64-v8a。
+
+**Windows 运行**：解压 `zhuzhu-fate-windows.zip` → 双击 `zhuzhu-fate.exe`。
+单文件，pck 已内嵌，不需要安装运行库（Windows 10/11 x86_64）。
 
 APK 与 Web 包都作为 Release 附件发布，不在仓库内——构建产物入库会让仓库永久膨胀，且每次重新导出都会产生新的二进制差异。
 
@@ -188,7 +192,7 @@ APK 与 Web 包都作为 Release 附件发布，不在仓库内——构建产�
 
 ```
 project.godot               # Godot 工程配置（主场景、Autoload、分辨率、输入）
-export_presets.cfg          # 导出预设：Android / Web（多线程）/ WebPreview（单线程）
+export_presets.cfg          # 导出预设：Android / Windows / Web（多线程）/ WebPreview（单线程）
 icon.png / icon.svg         # 应用图标
 
 scripts/

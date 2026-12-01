@@ -18,6 +18,8 @@
 | 签名 | release keystore，APK Signature Scheme **v2 + v3** 通过 |
 | 启动 Activity | `com.godot.game.GodotAppLauncher` |
 | Release 附件名 | `zhuzhu-fate-v1.13.0.apk` |
+| Windows 产物 | `build/windows/zhuzhu-fate.exe`（125.0 MB，pck 内嵌） |
+| Windows 分发包 | `build/zhuzhu-fate-windows.zip`（50.3 MB） |
 
 > SHA256 每次重新构建都会变（签名时间戳），以实际构建产物为准。
 
@@ -192,7 +194,71 @@ apksigner verify --verbose zhuzhu-fate.apk
 
 ---
 
-## 6. 已知限制
+## 6. Windows 版导出
+
+### 7.1 模板
+
+导出模板目录需要两个文件：
+
+| 文件 | 大小 |
+| --- | --- |
+| `windows_release_x86_64.exe` | 99.8 MB |
+| `windows_debug_x86_64.exe` | 96.1 MB |
+
+用 `tools/extract_android_templates.py` 的思路（HTTP Range 只读 zip 中央目录），
+把 `WANTED` 换成这两个文件名即可，实测压缩包只下 66 MB。
+
+### 7.2 预设
+
+`export_presets.cfg` 里的 `[preset.3]`：
+
+```ini
+name="Windows"
+platform="Windows Desktop"
+export_path="build/windows/zhuzhu-fate.exe"
+
+[preset.3.options]
+binary_format/architecture="x86_64"
+binary_format/embed_pck=true      # 单文件，pck 嵌进 exe
+```
+
+`embed_pck=true` 的好处是分发只需一个文件；代价是 exe 从 100 MB 涨到 125 MB。
+若改 false，会产出 `exe + pck` 两个文件，必须放在同一目录。
+
+### 7.3 导出
+
+```bash
+godot --headless --path . --export-release "Windows" build/windows/zhuzhu-fate.exe
+```
+
+### 7.4 验证
+
+```bash
+# headless 启动
+./zhuzhu-fate.exe --headless --quit-after 100
+
+# GUI 启动（会开窗口，200 帧后自动退出）
+./zhuzhu-fate.exe --quit-after 200
+```
+
+正常输出包含引擎版本、渲染后端与存档读取日志，退出码 0。
+
+> `--quit-after` 是强制退出，会打印 `ObjectDB instances leaked at exit` 与
+> `1 resources still in use at exit` 两条警告，属正常现象，不影响运行。
+
+### 7.5 打包
+
+```python
+import zipfile
+with zipfile.ZipFile("build/zhuzhu-fate-windows.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+    z.write("build/windows/zhuzhu-fate.exe", "zhuzhu-fate.exe")
+```
+
+125 MB → 50.3 MB（压缩率 40%）。
+
+---
+
+## 7. 已知限制
 
 - 只有 arm64-v8a，32 位设备与 x86 模拟器装不上（如需支持，在 preset 里开 `architectures/armeabi-v7a` 重新导出）
 - 使用自签 release 密钥，不是 Google Play 认可的正式分发密钥

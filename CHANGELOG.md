@@ -71,6 +71,15 @@
 - `build/RELEASE_EXPORT.md` 重写：完整环境要求、导出命令、5 条踩坑记录、包内结构、验证方法
 - **安全**：`keystore/release_password` 已从 `export_presets.cfg` 清空（Godot 把密码明文存在 preset 里，提交会泄露）
 
+### Windows 版导出（v1.13.0）
+
+- 新增 `Windows` 导出预设（`preset.3`，x86_64，`binary_format/embed_pck=true` 单文件）
+- 用 HTTP Range 只取模板里的 `windows_release_x86_64.exe` + `windows_debug_x86_64.exe`
+  （压缩包实际只下 66 MB，解压后 196 MB）
+- 产物 `build/windows/zhuzhu-fate.exe`：125.0 MB，pck 已内嵌，免安装
+- 打包 `build/zhuzhu-fate-windows.zip`：50.3 MB（压缩率 40%）
+- **实测**：headless 与 GUI 两种模式均能启动（Vulkan 1.4.357 / RTX 5060），读档正常，退出码 0
+
 ### 最终整理（提交前）
 
 - **删除过时文档** `docs/README.md`：v1.12 的验收记录，写着「纯手游触屏交互（无键盘/PC 操作）」，
