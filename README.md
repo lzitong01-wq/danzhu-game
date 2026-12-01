@@ -1,5 +1,6 @@
 # ！？珠珠？！ · 命运回廊 · 弹珠试炼
 
+[![Play on itch.io](https://img.shields.io/badge/Play%20on-itch.io-fa5c5c?logo=itch.io&logoColor=white)](https://lzitong01-wq.itch.io/zhuzhu-fate)
 [![Game Off 2026](https://img.shields.io/badge/Game%20Off-2026%20%C2%B7%20SHIFT-6f42c1)](https://itch.io/jam/game-off-2026)
 [![Godot](https://img.shields.io/badge/Godot-4.6.3-478cbf?logo=godot-engine&logoColor=white)](https://godotengine.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20Web-3ddc84)](#)
@@ -187,7 +188,9 @@ powershell -ExecutionPolicy Bypass -File tools/build_apk.ps1
 | **Android** | `zhuzhu-fate-v1.13.0.apk` | arm64-v8a · minSdk 24 · targetSdk 36 · v2+v3 签名 |
 | **网页版** | `zhuzhu-fate-web.zip` | 约 25 MB，解压后起 HTTP 服务打开 |
 
-下载地址：[最新 Release](https://github.com/lzitong01-wq/danzhu-game/releases/latest)
+**在线试玩**：[itch.io 项目页](https://lzitong01-wq.itch.io/zhuzhu-fate)（浏览器直接玩，无需下载）
+
+**下载地址**：[最新 Release](https://github.com/lzitong01-wq/danzhu-game/releases/latest)
 
 **网页版必须通过 HTTP 打开**（`file://` 不行，SharedArrayBuffer 需要）：
 

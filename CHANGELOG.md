@@ -80,6 +80,19 @@
 - 打包 `build/zhuzhu-fate-windows.zip`：50.3 MB（压缩率 40%）
 - **实测**：headless 与 GUI 两种模式均能启动（Vulkan 1.4.357 / RTX 5060），读档正常，退出码 0
 
+### itch.io 提交（2026-12-01）
+
+- **项目页**：https://lzitong01-wq.itch.io/zhuzhu-fate
+- **jam 提交页**：https://itch.io/jam/game-off-2026/rate/5492320
+- 提交时间：截止前 **8 小时 16 分**
+- Kind of project：`HTML`（网页版可直接玩）
+- Pricing：`No payments`
+- Embed：已开 **SharedArrayBuffer support** + 全屏按钮 + Mobile friendly
+- 上传：`zhuzhu-fate-web.zip`（浏览器播放）、`zhuzhu-fate-windows.zip`（Windows）、`zhuzhu-fate.apk`（Android）
+- 页面素材：封面 `itch_cover_630.png` + 4 张 1280×720 截图 + 中英双语描述（含 1280×400 横幅）
+- Credits：6 人团队名单 + 引擎 / 字体署名
+- **AI 使用披露**：Code / programming、Testing / debugging；程度 **Some — AI helped with parts of the game**
+
 ### 提交前 bug 修复（v1.13.0 终版）
 
 - **暂停面板被准备阶段遮挡**
